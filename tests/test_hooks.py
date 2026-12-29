@@ -25,13 +25,21 @@ sys.argv = sys.argv[1:]
 sys.path.insert(0, os.path.dirname(sys.argv[0]))
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
+TOPICS = {
+    "readability": "Plain text storage keeps notes readable for many years without special software.",
+    "indexes": "Search indexes can be rebuilt from the plain text files after a failure.",
+    "size": "Compressed archives reduced the storage footprint by forty percent in the trial.",
+    "backups": "Nightly backups restored every damaged notebook during the recovery exercise.",
+}
+SOURCE = "\n\n".join(TOPICS.values()) + "\n"
+SID = "aaaaaaaa-0000-4000-8000-000000000001"
 FAKE_CLI = '''#!{python}
 import json, os, sys
 from pathlib import Path
 a = sys.argv[1:]
 log = Path(__file__).with_name("turns.json")
 turns = json.loads(log.read_text()) if log.exists() else []
-text = "Plain text storage keeps notes readable for many years. Search indexes can be rebuilt from plain text."
+text = open(Path(__file__).with_name("source.txt")).read()
 if a[:1] == ["--version"]: print("NotebookLM CLI, version 0.8.7")
 elif a[:2] == ["source", "list"]:
     print(json.dumps({{"sources": [{{"id": "aaaaaaaa-0000-4000-8000-000000000001", "title": "Storage study",
@@ -62,6 +70,7 @@ class Sandbox(unittest.TestCase):
         cli.parent.mkdir(parents=True)
         cli.write_text(FAKE_CLI.format(python=sys.executable))
         cli.chmod(0o755)
+        cli.with_name("source.txt").write_text(SOURCE)
         self.env = {"PATH": f"{cli.parent}:/usr/bin:/bin", "HOME": str(self.home), "RA2_TEST_HOME": str(self.home),
                     "LANG": "en_US.UTF-8"}
 
@@ -198,6 +207,194 @@ class EvidenceFlow(Sandbox):
         self.ev("escalation", "raise", "--kind", "TERMINATE", "--note", "test")
         self.ev("escalation", "resolve", "E1", "--decision", "terminate", "--answer", "end it")
         self.assertEqual(self.write(doc, text), "")
+
+
+class ClosedPasses(Sandbox):
+    """A passed item or thread stays closed; only failed, changed and new work goes to the next witness. Witnesses are
+    simulated: their transcripts are written the way Claude Code writes them and go through the real recorder hook."""
+
+    def registry(self):
+        return json.loads((self.home / f"projects/research-agent/observability/evidence/{NB}/evidence-registry.json")
+                          .read_text())
+
+    def outstanding(self):
+        return [m["manifest"] for m in self.registry()["flow"]["manifests"].values() if m["status"] == "OUTSTANDING"]
+
+    def witness(self, answer):
+        """Run one simulated witness on the one outstanding manifest; `answer(manifest)` gives its verdict fields.
+        Returns (the brief it read, the recorded verdict)."""
+        (m,) = self.outstanding()
+        sha, n = m["sha"][:12], len(self.registry()["flow"]["verdicts"]) + 1
+        shown = self.ev("manifest", "prompt", sha).stdout
+        prompt = shown[shown.index("RA2-WITNESS v1"):].rstrip("\n")
+        agent, session = f"a{n:016x}", "5e551011-0000-4000-8000-000000000001"
+        root = self.home / ".claude/projects/-t"
+        side = root / session / "subagents" / f"agent-{agent}.jsonl"
+        side.parent.mkdir(parents=True, exist_ok=True)
+        base = {"isSidechain": True, "agentId": agent, "sessionId": session, "cwd": str(self.home),
+                "timestamp": "2026-12-29T12:00:00.000Z"}
+        recs = [dict(base, type="user", message={"role": "user", "content": prompt})]
+        pages, k = [], 1
+        while True:
+            p = self.ev("brief", "--manifest", sha, "--page", str(k), ok=False)
+            if p.returncode:
+                break
+            pages.append((f"python3 {self.scripts}/evidence.py brief --manifest {sha} --page {k}", p.stdout))
+            k += 1
+        self.assertTrue(pages)
+        calls = [(f"python3 {self.scripts}/evidence.py recheck --manifest {sha}",
+                  self.ev("recheck", "--manifest", sha).stdout)] + pages
+        for i, (cmd, out) in enumerate(calls):
+            recs.append(dict(base, type="assistant", message={"role": "assistant", "model": "claude-opus-5-6", "content": [
+                {"type": "tool_use", "id": f"t{n}_{i}", "name": "Bash", "input": {"command": cmd}}]}))
+            recs.append(dict(base, type="user", message={"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": f"t{n}_{i}", "content": out}]}))
+        final = json.dumps({"manifest_sha": m["sha"], "nonce": m["nonce"], "role": m["role"], "rules": [], **answer(m)})
+        recs.append(dict(base, type="assistant", message={"role": "assistant", "model": "claude-opus-5-6",
+                         "stop_reason": "end_turn", "content": [{"type": "text", "text": final}]}))
+        side.write_text("".join(json.dumps(r) + "\n" for r in recs))
+        side.with_name(f"agent-{agent}.meta.json").write_text(json.dumps({"agentType": "Explore", "toolUseId": f"s{n}"}))
+        parent = root / f"{session}.jsonl"
+        with parent.open("a") as fh:
+            fh.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": f"s{n}", "name": "Agent",
+                 "input": {"description": "witness", "subagent_type": "Explore", "prompt": prompt}}]}}) + "\n")
+        p = self.run_file(self.home / ".claude/hooks/research-verdict-recorder.py", stdin=json.dumps({
+            "hook_event_name": "SubagentStop", "agent_type": "Explore", "agent_id": agent, "session_id": session,
+            "transcript_path": str(parent), "agent_transcript_path": str(side), "last_assistant_message": final}))
+        verdict = self.registry()["flow"]["verdicts"].get(f"V{n}")
+        self.assertIsNotNone(verdict, p.stdout + p.stderr)
+        self.assertIsNone(verdict["refused"], verdict["refused"])
+        return "".join(x[1] for x in pages), verdict
+
+    @staticmethod
+    def items(m, fail=()):
+        return [{"id": iid, "hash": h, "verdict": "FAIL" if iid in fail else "PASS",
+                 **({"reason": "OVERSTATED", "severity": "major", "evidence": EVIDENCE} if iid in fail else {})}
+                for key in m["scope"] for iid, h in m["scope"][key].items()]
+
+    def threads(self, fail=(), only=TOPICS):
+        return [{"label": t, "verdict": "FAIL" if t in fail else "PASS",
+                 **({"reason": "OVERSTATED", "evidence": EVIDENCE} if t in fail else {})} for t in only]
+
+    def to_first_judging_exit(self):
+        """One claim per topic, a mapped territory, every thread backed, and the judging exit built."""
+        self.start_flow()
+        self.ev("round", "open", "--phase", "3A", "--purpose", "map storage")
+        self.claims = {}
+        for topic, quote in TOPICS.items():
+            self.claims[topic] = self.claim(quote)
+        self.ev("round", "close")
+        self.ev("manifest", "build", "--round", "1", "--full")
+        self.witness(lambda m: {"items": self.items(m)})
+        self.ev("phase", "exit-request", "--phase", "3A")
+        self.witness(lambda m: {"items": [], "territory": {"proposed_additions": [], "threads": [
+            {"label": t, "status": "OPEN", "substance": [{"sid": SID, "find": q}]} for t, q in TOPICS.items()]}})
+        for topic, cid in self.claims.items():
+            self.back(topic, cid)
+        self.ev("phase", "exit-request", "--phase", "3A")
+
+    def claim(self, quote, text=None):
+        before = set(self.registry()["claims"])
+        self.ev("claim", "add", "--kind", "ASSERTION", "--text", text or quote, "--sid", SID, "--find", quote,
+                "--round", "1")
+        (cid,) = set(self.registry()["claims"]) - before
+        self.ev("claim", "grade", cid, "SUPPORTED")
+        return cid
+
+    def back(self, topic, cid):
+        self.ev("territory", "propose", "--phase", "3A", "--label", topic, "--status", "COVERED", "--claims", cid)
+
+    def exit_with(self, fail):
+        return self.witness(lambda m: {"items": self.items(m), "territory": {
+            "threads": self.threads(fail), "proposed_additions": []}})
+
+    def test_only_the_failed_thread_is_judged_again(self):
+        self.to_first_judging_exit()
+        _, first = self.exit_with(fail=["backups"])
+        self.assertEqual(first["result"], "FAIL")
+        self.ev("round", "open", "--phase", "3A", "--purpose", "chase: backups")
+        quote = TOPICS["backups"]
+        before = set(self.registry()["claims"])
+        self.ev("claim", "add", "--kind", "ASSERTION", "--text", "Nightly backups restored every damaged notebook in the "
+                "recovery exercise.", "--sid", SID, "--find", quote, "--round", "2")
+        (cid,) = set(self.registry()["claims"]) - before
+        self.ev("claim", "grade", cid, "SUPPORTED")
+        self.ev("round", "close")
+        self.ev("manifest", "build", "--round", "2", "--full")
+        self.witness(lambda m: {"items": self.items(m)})
+        self.back("backups", cid)
+        self.ev("phase", "exit-request", "--phase", "3A")
+        (m,) = self.outstanding()
+        self.assertEqual(sorted(m["closed_threads"]), ["indexes", "readability", "size"])
+
+        # A strict second witness fails the three passed threads again. Only its verdict on "backups" counts.
+        brief, second = self.exit_with(fail=["indexes", "readability", "size"])
+        self.assertIn("Do not judge", brief)
+        self.assertEqual({t: o["outcome"] for t, o in second["threads"].items()}, dict.fromkeys(TOPICS, "PASS"))
+        self.assertEqual(sorted(o["thread"] for o in second["logged"] if o["outcome"] == "CLOSED"),
+                         ["indexes", "readability", "size"])
+        self.assertEqual(second["result"], "PASS")
+        self.assertEqual(self.registry()["flow"]["phases"]["3A"]["status"], "CLOSED")
+
+    def test_changed_backing_is_judged_again(self):
+        self.to_first_judging_exit()
+        self.exit_with(fail=["backups"])
+        self.ev("claim", "grade", self.claims["size"], "SUPPORTED-PARAPHRASE", "--unlock")
+        self.write_probe()
+        out = self.run_file(self.home / "closed.py", str(self.scripts), NB)
+        self.assertEqual(json.loads(out.stdout), ["indexes", "readability"])
+
+    def write_probe(self):
+        (self.home / "closed.py").write_text(
+            "import json, sys\nsys.path.insert(0, sys.argv[1])\nimport evidence_store as st, evidence_territory as tt, "
+            "witness_state as ws\nprint(json.dumps(sorted(tt.closed_threads(st.Registry.load(ws.registry_root("
+            "sys.argv[2])), '3A'))))\n")
+
+    def test_reopening_the_phase_judges_everything_again(self):
+        self.to_first_judging_exit()
+        self.exit_with(fail=[])
+        self.ev("phase", "reopen", "--phase", "3A", "--reason", "closed thin")
+        self.write_probe()
+        self.assertEqual(json.loads(self.run_file(self.home / "closed.py", str(self.scripts), NB).stdout), [])
+
+    def test_a_sibling_witness_fail_outweighs_a_later_pass(self):
+        self.to_first_judging_exit()
+        self.exit_with(fail=["backups"])
+        (self.home / "sibling.py").write_text(
+            "import copy, json, sys\nsys.path.insert(0, sys.argv[1])\nimport evidence_store as st, evidence_territory as "
+            "tt, witness_state as ws\nreg = st.Registry.load(ws.registry_root(sys.argv[2]))\nv = reg.flow['verdicts']\n"
+            "last = max(v, key=lambda k: int(k[1:]))\nv['V99'] = copy.deepcopy(v[last])\n"
+            "v[last]['threads']['size']['outcome'] = 'FAIL'\nprint(json.dumps(sorted(tt.closed_threads(reg, '3A'))))\n")
+        out = self.run_file(self.home / "sibling.py", str(self.scripts), NB)
+        self.assertEqual(json.loads(out.stdout), ["indexes", "readability"], out.stderr)
+
+    def test_locked_item_reopens_only_on_a_contradiction(self):
+        self.to_first_judging_exit()
+        cid = self.claims["size"]
+        h = self.registry()["claims"][cid]["hash"]
+
+        def disputing(reason):
+            return lambda m: {"items": [], "territory": {"threads": self.threads(fail=["backups"]),
+                                                         "proposed_additions": []},
+                              "lock_disputes": [{"id": cid, "hash": h, "reason": reason, "evidence": EVIDENCE,
+                                                 "note": "thin"}]}
+        _, v = self.witness(disputing("VAGUE"))
+        self.assertIn("LOCK-PINNED", [o["outcome"] for o in v["logged"]])
+        self.assertEqual(self.registry()["flow"].get("escalations") or {}, {})
+
+    def test_contradiction_still_raises_a_dispute(self):
+        self.to_first_judging_exit()
+        cid = self.claims["size"]
+        h = self.registry()["claims"][cid]["hash"]
+        _, v = self.witness(lambda m: {"items": [], "territory": {"threads": self.threads(), "proposed_additions": []},
+                                       "lock_disputes": [{"id": cid, "hash": h, "reason": "MISATTRIBUTED",
+                                                          "evidence": EVIDENCE, "note": "wrong source"}]})
+        self.assertIn("LOCK-DISPUTE", [o["outcome"] for o in v["logged"]])
+        self.assertIn("LOCK_DISPUTE", json.dumps(self.registry()["flow"]["escalations"]))
+
+
+EVIDENCE = {"segments": [{"sid": SID, "find": TOPICS["size"], "occurrence": 1}]}
 
 
 if __name__ == "__main__":

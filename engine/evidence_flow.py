@@ -1509,7 +1509,10 @@ def build_exit(reg: Registry, phase: str) -> List[dict]:
         uz.refuse_flagged(reg, f"phase {phase} exits")
         _require_falsification_probe(reg, phase)
     scope = _unlocked(reg, uz.ids_by_key(reg, uz.backing_use(reg, phase)), set())
-    return _commit_manifests(reg, BuildSpec(Role.EXIT, phase), _shards(scope))
+    import evidence_territory as tt   # noqa: PLC0415 -- evidence_territory imports this module
+    closed = tt.closed_threads(reg, phase)
+    return _commit_manifests(reg, BuildSpec(Role.EXIT, phase, extra={"closed_threads": closed} if closed else None),
+                             _shards(scope))
 
 
 def _require_falsification_probe(reg: Registry, phase: str) -> None:

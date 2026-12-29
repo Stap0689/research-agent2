@@ -404,7 +404,7 @@ def _judge_in_scope(reg: Registry, corpus: Corpus, m: dict, run: WitnessRun, iid
     if problem:
         return dict(out, outcome=Outcome.INVALID, problem=problem)
     if is_locked(item):
-        return dict(out, outcome=_dispute_outcome(item), evidence=entry.get("evidence"))
+        return dict(out, outcome=_dispute_outcome(item, entry), evidence=entry.get("evidence"))
     # D2: in a ROUND or EXIT scope, a FAIL on content a witness PASSed before at this grade is a contradiction to be
     # settled by a tiebreak, not a remediation. In a REMEDIATION or TIEBREAK scope a FAIL is final.
     prior = fl.prior_passes(reg, iid, (out["content_hash"], out["grade"])) if m["role"] in fs.CONTESTABLE_ROLES else []
@@ -413,10 +413,13 @@ def _judge_in_scope(reg: Registry, corpus: Corpus, m: dict, run: WitnessRun, iid
     return dict(out, outcome=Outcome.FAILED, evidence=entry.get("evidence"))
 
 
-def _dispute_outcome(item: dict) -> Outcome:
-    """A FAIL on a locked, unchanged item: a dispute, unless the user pinned the lock (keep-lock), when it is
-    logged and never escalated again."""
-    return Outcome.PINNED if (item.get("lock") or {}).get("pinned_by") else Outcome.DISPUTE
+def _dispute_outcome(item: dict, entry: dict) -> Outcome:
+    """A FAIL on a locked, unchanged item whose entry already proved valid: a dispute only when its reason says the
+    corpus contradicts the item (`fs.DISPUTE_REASONS`) and the user has not pinned the lock (keep-lock). Otherwise it
+    is logged and the pass stands."""
+    if (item.get("lock") or {}).get("pinned_by"):
+        return Outcome.PINNED
+    return Outcome.DISPUTE if Reason.parse(str(entry.get("reason")), "reason") in fs.DISPUTE_REASONS else Outcome.PINNED
 
 
 def _judge_out_of_scope(reg: Registry, corpus: Corpus, iid: str, entry: dict, explicit: bool) -> dict:
@@ -432,7 +435,7 @@ def _judge_out_of_scope(reg: Registry, corpus: Corpus, iid: str, entry: dict, ex
     problem = _fail_problem(corpus, entry)
     if problem:
         return dict(out, outcome=Outcome.INVALID, problem=f"lock dispute: {problem}")
-    return dict(out, outcome=_dispute_outcome(item), evidence=entry.get("evidence"))
+    return dict(out, outcome=_dispute_outcome(item, entry), evidence=entry.get("evidence"))
 
 
 class Judgment(NamedTuple):
@@ -562,8 +565,8 @@ def _plain(d: dict) -> dict:
 
 
 def _is_clean(outcomes: Dict[str, dict], logged: List[dict]) -> bool:
-    """Every scoped item PASSed (locked or pass-recorded) and no out-of-scope dispute stood."""
-    return (all(o["outcome"] in (Outcome.LOCKED, Outcome.PASS_RECORDED) for o in outcomes.values())
+    """Every scoped item PASSed (locked, pass-recorded, or an earlier pass that stands) and no dispute stood."""
+    return (all(o["outcome"] in (Outcome.LOCKED, Outcome.PASS_RECORDED, Outcome.PINNED) for o in outcomes.values())
             and not any(o["outcome"] == Outcome.DISPUTE for o in logged))
 
 
@@ -590,8 +593,10 @@ def _exit_territory(reg: Registry, corpus: Corpus, m: dict, run: WitnessRun, vid
     if fs.territory(reg.flow, phase) is None:
         return {}, [{"thread": None, "outcome": "INVALID", "problem": "the manifest names a territory that no "
                                                                       "longer exists; rebuild"}], [], False
-    outcomes, logged, proposals = tt.judge_threads(reg, corpus, phase, w_t, lambda e: _fail_problem(corpus, e))
+    outcomes, logged, proposals = tt.judge_threads(reg, corpus, phase, w_t, lambda e: _fail_problem(corpus, e),
+                                                    m.get("closed_threads") or {})
     t = fs.territory(reg.flow, phase)
+    tt.stamp_passes(reg, t, outcomes)
     for label, o in outcomes.items():
         if o.get("outcome") == "FAIL" and o.get("dispute"):
             es.raise_escalation(reg, EscalationKind.BOUNDARY_DISPUTE, phase=phase, thread=label, version=t["version"],

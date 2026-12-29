@@ -73,8 +73,12 @@ Start a Claude Code session and ask for the skill by name:
 
 - `witness-gate`, `completeness-gate` and `witness-reinject` were rewritten for this release around the rules in
   `engine/gate_policy.py`. The originals for this version were lost.
-- The tests cover setup, asking, building a worker's brief, the blocks and ending a run. They use a fake NotebookLM.
-- They don't cover live workers and witnesses, or the recorder saving their verdicts.
+- **A pass stays closed.** When a witness passes 6 of 10 topics, the next one judges only the other 4. A passed topic
+  goes back to a witness only if something it rests on changes, or you reopen the phase. A later witness can still
+  propose a topic that's new.
+- The tests cover setup, asking, building a worker's brief, the blocks, ending a run, and the recorder saving witness
+  verdicts. They use a fake NotebookLM and simulated witnesses.
+- They don't cover live workers and witnesses.
 - **Very long chats can stop a run.** The flow rereads the notebook's whole chat history at each step, and
   notebooklm-py 0.8.7 refuses a response over 50 MB. One 159-source notebook hit that at a little over 50 questions,
   while an 87-source notebook with 55 questions was fine. Start a new notebook for a second big topic.

@@ -31,7 +31,7 @@ from evidence_corpus import Corpus
 from evidence_flow_state import Outcome, Role, ThreadStatus
 from evidence_io import Refused, Usage, canonical_hash, delimited, now, printable
 from evidence_prepare import relocate_segments
-from evidence_schema import STATUS_ACTIVE, ClaimKind, LeadDisposition, parse_enum
+from evidence_schema import STATUS_ACTIVE, STATUS_RETIRED, ClaimKind, LeadDisposition, is_locked, parse_enum
 from evidence_store import Registry
 
 LEGACY_LABEL_CUT = 120      # the cut `thread_label` made before plan 0006 J; stored keys from then may be this long
@@ -207,8 +207,55 @@ def map_exit(reg: Registry, corpus: Corpus, phase: str, w_territory: object, vid
     return located, dropped
 
 
-def _judge_frozen(corpus: Corpus, frozen: Dict[str, dict], raw_threads: object, fail_problem: FailProblem
-                  ) -> Tuple[Dict[str, dict], List[dict]]:
+def _basis(reg: Registry, th: dict) -> Optional[str]:
+    """What a PASS on a thread rests on, as one hash: its substance, status, backing and the hash of every backing item.
+    None when it has no backing or a backing item is gone or retired. Any change to these is new work to judge."""
+    ids = fs.thread_backing(th)
+    items = {iid: reg.find_item(iid)[1] for iid in ids}
+    if not ids or any(i is None or i.get("status") == STATUS_RETIRED for i in items.values()):
+        return None
+    return canonical_hash({"substance": th["substance"], "status": th["status"], "backing": th["backing"],
+                           "items": {iid: i["hash"] for iid, i in items.items()}})
+
+
+def stamp_passes(reg: Registry, t: Optional[dict], outcomes: Dict[str, dict]) -> None:
+    """Record on each PASS the basis it was given on, so the next exit can tell an unchanged thread from new work."""
+    for label, o in outcomes.items():
+        th = (t["threads"] if t else {}).get(label)
+        if o.get("outcome") == "PASS" and th:
+            o["basis"] = _basis(reg, th)
+
+
+def closed_threads(reg: Registry, phase: str) -> Dict[str, str]:
+    """{label: verdict id} of the frozen threads an earlier exit witness PASSed and nothing has changed since (closed
+    passes, user decision 2026-12-26). The next exit judges only what is left: before this, one failed thread sent every
+    passed one back to a fresh witness, which could fail them on detail lost between agents. A thread is closed while its
+    basis is the one it passed on and all its backing is locked. A later FAIL or a `phase reopen` clears the pass, and a
+    FAIL from any witness of an exit outweighs a PASS from another witness of the same exit, in either order."""
+    t = fs.territory(reg.flow, phase)
+    if t is None:
+        return {}
+    since = max((str(r.get("at") or "") for r in fs.phase_reopens(fs.phase_record(reg.flow, phase))
+                 if r["kind"] == fs.REOPEN_ACTOR), default="")
+    passed: Dict[str, Tuple[str, Optional[str]]] = {}
+    failed = set()                       # (build, label): the threads some witness of that exit build FAILed
+    for vid, v in fs.verdicts_in_order(reg.flow):
+        if v.get("role") != fs.Role.EXIT or v.get("phase") != phase or v.get("refused") or str(v.get("at")) <= since:
+            continue
+        build = ((reg.flow["manifests"].get(str(v.get("manifest"))) or {}).get("manifest") or {}).get("build")
+        for label, o in (v.get("threads") or {}).items():
+            if o.get("outcome") == "PASS" and (build, label) not in failed:
+                passed[label] = (str(o.get("carried") or vid), o.get("basis"))
+            elif o.get("outcome") == "FAIL":
+                failed.add((build, label))
+                passed.pop(label, None)
+    return {label: vid for label, (vid, basis) in sorted(passed.items())
+            if basis and label in t["threads"] and basis == _basis(reg, t["threads"][label])
+            and all(is_locked(reg.find_item(i)[1]) for i in fs.thread_backing(t["threads"][label]))}
+
+
+def _judge_frozen(corpus: Corpus, frozen: Dict[str, dict], raw_threads: object, fail_problem: FailProblem,
+                  closed: Dict[str, str]) -> Tuple[Dict[str, dict], List[dict]]:
     """A judging witness's thread entries against the frozen threads: ({label: outcome}, logged)."""
     outcomes: Dict[str, dict] = {}
     logged: List[dict] = []
@@ -221,7 +268,15 @@ def _judge_frozen(corpus: Corpus, frozen: Dict[str, dict], raw_threads: object, 
         if label not in frozen:
             logged.append({"thread": label, "outcome": "OUT-OF-SCOPE", "problem": "not a frozen thread; propose it"})
             continue
+        if label in closed:
+            if entry.get("verdict") != "PASS":
+                logged.append({"thread": label, "outcome": "CLOSED", "verdict": entry.get("verdict"),
+                               "reason": entry.get("reason"), "note": entry.get("note"),
+                               "problem": f"passed by {closed[label]} and unchanged since; the pass stands"})
+            continue
         outcomes[label] = _judge_one(frozen[label], entry, fail_problem)
+    outcomes.update({label: {"verdict": "PASS", "outcome": "PASS", "carried": vid} for label, vid in closed.items()
+                     if label in frozen})
     for label in frozen:
         outcomes.setdefault(label, {"outcome": "UNJUDGED"})
     return outcomes, logged
@@ -258,15 +313,16 @@ def _collect_proposals(corpus: Corpus, frozen: Dict[str, dict], raw_additions: o
     return proposals, logged
 
 
-def judge_threads(reg: Registry, corpus: Corpus, phase: str, w_territory: object, fail_problem: FailProblem
-                  ) -> Tuple[Dict[str, dict], List[dict], List[dict]]:
+def judge_threads(reg: Registry, corpus: Corpus, phase: str, w_territory: object, fail_problem: FailProblem,
+                  closed: Optional[Dict[str, str]] = None) -> Tuple[Dict[str, dict], List[dict], List[dict]]:
     """A later exit witness against the frozen territory: ({label: outcome}, logged entries, locating
     proposals). An outcome is PASS, FAIL (valid evidence; BOUNDARY threads become disputes), PINNED (a FAIL on
-    a thread the user pinned), INVALID or UNJUDGED. `fail_problem(entry)` is evidence_verdict's validator."""
+    a thread the user pinned), INVALID or UNJUDGED. `closed` threads (the manifest's) keep their earlier
+    PASS. `fail_problem(entry)` is evidence_verdict's validator."""
     t = fs.territory(reg.flow, phase)
     frozen = t["threads"] if t else {}
     raw = w_territory if isinstance(w_territory, dict) else {}
-    outcomes, logged = _judge_frozen(corpus, frozen, raw.get("threads"), fail_problem)
+    outcomes, logged = _judge_frozen(corpus, frozen, raw.get("threads"), fail_problem, closed or {})
     proposals, more = _collect_proposals(corpus, frozen, raw.get("proposed_additions"))
     return outcomes, logged + more, proposals
 

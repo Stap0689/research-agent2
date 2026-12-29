@@ -172,6 +172,13 @@ EVIDENCE_REASONS = frozenset({Reason.FALSE_ABSENT, Reason.FALSE_PRESENT, Reason.
                               Reason.DISPOSITION_UNSUPPORTED})
 
 
+# The reasons that can reopen a LOCKED item (closed passes, user decision 2026-12-26): the corpus shows the passed content
+# is wrong. Any other FAIL on it (thin, vague, compound, overstated, OTHER) is logged and the pass stands: a later
+# witness sees a locked item only as shortened context, and detail lost in a summary is not a fault in the item.
+DISPUTE_REASONS = frozenset({Reason.FALSE_ABSENT, Reason.FALSE_PRESENT, Reason.SPAN_NOT_SUPPORTING,
+                             Reason.MISATTRIBUTED, Reason.SPLICE})
+
+
 class Outcome(et.StrEnum):
     """What ingest did with one verdict entry."""
     LOCKED = "LOCKED"                    # PASS on the scoped hash: locked
@@ -181,7 +188,8 @@ class Outcome(et.StrEnum):
     FAILED = "FAILED"                    # FAIL with valid evidence: into remediation
     CONTESTED = "CONTESTED"              # FAIL contradicting a prior PASS at the same content and grade: tiebreak (D2)
     DISPUTE = "LOCK-DISPUTE"             # FAIL on a locked, unchanged item: escalated, item untouched
-    PINNED = "LOCK-PINNED"               # FAIL on an item the user pinned at this hash (keep-lock): logged, not escalated
+    PINNED = "LOCK-PINNED"               # FAIL on a locked item that the user pinned (keep-lock), or for a
+                                         # reason outside DISPUTE_REASONS: logged, not escalated; the pass stands
     STALE = "STALE"                      # the hash judged is not the scoped/current hash: stays pending
     INVALID = "INVALID"                  # malformed entry, unknown reason, or evidence that does not re-locate
     IGNORED = "IGNORED"                  # PASS on a FAILED item outside a remediation manifest

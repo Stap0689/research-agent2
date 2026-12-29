@@ -363,8 +363,11 @@ def _items(reg: Registry, corpus: Corpus, m: dict) -> List[str]:
     if not scope:
         lines += ["  (empty scope: this witness judges territory or completeness only)", ""]
     ctx = m.get("locked_context") or {}
-    lines.append(f"CONTEXT ({len(ctx)}; shown, never graded; a FAIL on a LOCKED one is a lock dispute and escalates to "
-                 "the user; an UNWITNESSED one no witness has judged, so do not treat it as established)")
+    lines.append(f"CONTEXT ({len(ctx)}; shown shortened, never graded. A LOCKED item passed an earlier witness and is "
+                 "closed: thin, vague or missing detail here is a shortened display, not a fault. Dispute one only when "
+                 "the corpus itself contradicts it, with evidence and one of "
+                 f"{', '.join(sorted(r.value for r in fs.DISPUTE_REASONS))}; any other reason is logged and the pass "
+                 "stands. An UNWITNESSED item no witness has judged, so do not treat it as established)")
     for iid, h in ctx.items():
         kind, item = reg.find_item(iid)
         state = "LOCKED" if item is not None and is_locked(item) else "UNWITNESSED"
@@ -400,7 +403,11 @@ def _failed_by(reg: Registry, rem: dict, iid: str) -> dict:
 def _remediation(reg: Registry, m: dict) -> List[str]:
     rem = m.get("remediates") or {}
     verdicts = rem.get("verdicts") or [rem.get("verdict")]
-    lines = [f"REMEDIATION of verdict(s) {verdicts}; items still FAILED: {rem.get('failed')}"]
+    lines = [f"REMEDIATION of verdict(s) {verdicts}; items still FAILED: {rem.get('failed')}",
+             "  Check the patch, not the whole history. PASS an item when the fault named below is fixed and the fix is "
+             "right. FAIL it when that fault remains, the patch added a new error, or the corpus contradicts the item. "
+             "Do not FAIL it for a style or completeness point the earlier witness did not raise; put that in `note`. "
+             "Everything that passed earlier is closed and is not listed for judgment."]
     if rem.get("retired"):
         lines.append(f"  retired by the actor since the FAIL (never in scope; their successors are): {rem['retired']}")
     named = (rem.get("failed") or []) + (rem.get("retired") or [])
@@ -475,7 +482,9 @@ def _territory(reg: Registry, m: dict) -> List[str]:
                 "version 1; later shards of the build add their threads to it."] + _earlier_territories(reg, m) + [""]
     if t is None:
         return ["TERRITORY: the version this manifest names no longer exists; stop and report it.", ""]
-    lines = [f"TERRITORY version {t['version']} (frozen; sha {t['sha'][:12]}); judge every thread PASS or FAIL",
+    closed = m.get("closed_threads") or {}
+    lines = [f"TERRITORY version {t['version']} (frozen; sha {t['sha'][:12]}); judge every thread PASS or FAIL"
+             + (f" except the {len(closed)} CLOSED one(s) listed last" if closed else ""),
              "  The items in scope are the threads' unlocked backing: a thread PASSes only if every backing item of it "
              "in scope PASSes too.",
              "  COVERED: PASS when the backing claims named on the thread (in scope or in CONTEXT) together "
@@ -485,8 +494,14 @@ def _territory(reg: Registry, m: dict) -> List[str]:
              "Additions go in proposed_additions with a locating substance span; any locating addition means the "
              "territory has not converged."]
     for label, th in sorted(t["threads"].items()):
+        if label in closed:
+            continue
         lines.append(f"  thread {data(label)} status {th['status']}" + (" PINNED" if th.get("pinned_by") else "")
                      + _backing_note(th) + f" substance {data(json.dumps(th['substance']), 400)}")
+    if closed:
+        lines.append("  CLOSED: an earlier exit witness PASSed these and nothing they rest on has changed. Do not judge "
+                     "them or return an entry for them; a FAIL on one is logged and the pass stands.")
+        lines += [f"    {data(label)} passed by {vid}" for label, vid in sorted(closed.items())]
     return lines + [""]
 
 

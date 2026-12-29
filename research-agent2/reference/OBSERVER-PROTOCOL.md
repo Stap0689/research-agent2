@@ -267,7 +267,10 @@ is exploration: it may stay unwitnessed, `flow status` and `report` count it, an
    dead (an INFRA_STOP whose own stop was never recorded is detected once its transcript has been quiet 5 minutes). An
    earlier witness whose transcript is refused as a witness (a symlink, an agent definition named Explore, not a
    sidechain) blocks the manifest outright: that is an integrity problem for the user, never a release.
-4. PASSed items lock. A locked, unchanged item never enters a later scope.
+4. **PASSed items lock, and a pass stays closed.** A locked, unchanged item never enters a later scope. A later witness
+   sees it only as shortened context, so a thin or vague summary of it is no fault. A dispute reopens the question (a
+   LOCK_DISPUTE card) only when the corpus contradicts the item: FALSE-ABSENT, FALSE-PRESENT, SPAN-NOT-SUPPORTING,
+   MISATTRIBUTED or SPLICE, with evidence. Any other FAIL on it is logged and the pass stands.
 5. **An item in an outstanding manifest is frozen** until its verdict: `claim grade`, `claim retire`, `finding link`,
    `lead dispose`, `round eval` on it refuse (an edit under a running witness would come back STALE and escape
    every later scope). Notes and `claim affirm` move no hash and stay allowed. Only an escalation decision moves a
@@ -294,7 +297,9 @@ stay the actor's (`finding edit`, Q6).]**
    build per round (`--remediate V<n>` takes one verdict). A retired FAILed item is never scoped; it settles once
    its successors lock. `--contest C<n>` puts a FAILed item before a fresh witness unchanged when you believe the
    FAIL is wrong.
-3. Spawn the witness as in section 3. Repeat until the remediation closes.
+3. Spawn the witness as in section 3. Repeat until the remediation closes. The witness checks the patch: the named fault
+   is fixed, and the fix added no new error. A point the earlier witness did not raise goes in its note, unless the
+   corpus contradicts the item.
 
 **CONTESTED.** A FAIL in a ROUND, FINDING or EXIT scope on content and grade a witness PASSed before opens no
 remediation: the item is CONTESTED (`flow status` lists it). `EV manifest build --tiebreak` scopes every contested
@@ -346,6 +351,9 @@ any full build after the round's first count as cycles; the sample and the first
    (COVERED claims, BOUNDARY leads and their absence claims, and those claims' premises); locked backing is shown
    as context. A thread passes only if its backing passes: COVERED when the named claims carry what the corpus says
    on the thread, BOUNDARY when the corpus says nothing past the absence claim (a FAIL on it is a BOUNDARY_DISPUTE).
+   **Passed threads stay closed.** A thread an earlier exit witness PASSed is not judged again while its substance,
+   backing and backing items are unchanged and locked. The brief lists it as CLOSED, and a FAIL on it is logged without
+   effect. A changed backing, a later FAIL or `phase reopen` puts it back before a witness.
    **Phase 3B's judging exit also needs a falsification probe** (plan 0005 B8): `phase exit-request --phase 3B` is
    refused while no ask of 3B is tagged `--probe falsification` (section 2, step 2), and the refusal names the step.
    A run that skips 3B is not checked; apply Alexander's Question in 3A then and say so in the findings.
