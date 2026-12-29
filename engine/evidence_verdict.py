@@ -613,10 +613,17 @@ def _exit_territory(reg: Registry, corpus: Corpus, m: dict, run: WitnessRun, vid
     if moved:
         logged.append({"thread": None, "outcome": "INVALID", "problem": f"territory moved from v{m['territory'].get('version')} "
                                                                         f"to v{t['version']} since the build; rebuild"})
+    # A PASS, carried ones included, holds for the backing and corpus the build showed (a manifest from before
+    # `thread_basis` existed is not checked).
+    bases = tt.thread_bases(reg, phase)
+    edited = sorted(label for label, shown in (m.get("thread_basis") or {}).items() if bases.get(label) != shown)
+    if edited:
+        logged.append({"thread": None, "outcome": "INVALID", "problem": f"backing or corpus changed since the build under "
+                                                                        f"thread(s) {edited}; a PASS closes nothing, rebuild"})
     if chase or stale:
         logged.append({"thread": None, "outcome": "INVALID", "problem": f"{len(chase)} thread(s) still to chase and "
                                                                         f"{len(stale)} with stale backing; a PASS closes nothing"})
-    clean = bool(t["threads"]) and not (moved or chase or stale) \
+    clean = bool(t["threads"]) and not (moved or edited or chase or stale) \
         and all(o["outcome"] in ("PASS", "PINNED") for o in outcomes.values()) and not proposals
     # Plan 0006 K (G7 pause 5, K-8): a FAIL on a COVERED thread reopens it with the failed backing kept, after this
     # verdict's own cleanliness is read on the version it judged (a FAIL is never clean, so nothing here changes `clean`)

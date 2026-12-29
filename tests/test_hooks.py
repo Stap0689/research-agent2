@@ -367,11 +367,13 @@ class ClosedPasses(Sandbox):
 
         def edit_then_pass(m):
             self.ev("claim", "grade", self.claims["size"], "SUPPORTED-PARAPHRASE", "--unlock")
-            return {"items": self.items(m), "territory": {"threads": self.threads(["backups"]), "proposed_additions": []}}
+            return {"items": self.items(m), "territory": {"threads": self.threads(), "proposed_additions": []}}
         _, v = self.witness(edit_then_pass)
         self.assertEqual(v["threads"]["size"]["outcome"], "PASS")
         self.assertIsNone(v["threads"]["size"]["basis"])
         self.assertIsNotNone(v["threads"]["indexes"]["basis"])
+        self.assertEqual(v["result"], "FAIL")
+        self.assertNotEqual((self.registry()["flow"]["phases"].get("3A") or {}).get("status"), "CLOSED")
 
     def test_reopening_the_phase_judges_everything_again(self):
         self.to_first_judging_exit()

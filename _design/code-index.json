@@ -4,7 +4,7 @@
  "root": "research-agent2",
  "stats": {
   "files": 49,
-  "total_lines": 24465
+  "total_lines": 24474
  },
  "files": {
   "engine/corpus_diff.py": {
@@ -344,7 +344,7 @@
    ]
   },
   "engine/evidence_verdict.py": {
-   "lines": 895,
+   "lines": 902,
    "imports": [
     "evidence_alarm",
     "evidence_corpus",
@@ -490,7 +490,7 @@
    ]
   },
   "tests/test_hooks.py": {
-   "lines": 424,
+   "lines": 426,
    "imports": []
   }
  }

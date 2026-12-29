@@ -1,6 +1,6 @@
 # Code index
 
-Generated 2026-12-29. 49 files, 24465 lines, standard library only.
+Generated 2026-12-29. 49 files, 24474 lines, standard library only.
 
 | File | Lines | Imported by |
 |---|---|---|
@@ -34,7 +34,7 @@ Generated 2026-12-29. 49 files, 24465 lines, standard library only.
 | `engine/evidence_text.py` | 771 | 12 |
 | `engine/evidence_transcript.py` | 735 | 7 |
 | `engine/evidence_use.py` | 166 | 7 |
-| `engine/evidence_verdict.py` | 895 | 4 |
+| `engine/evidence_verdict.py` | 902 | 4 |
 | `engine/evidence_worker.py` | 1554 | 3 |
 | `engine/evidence_worker_brief.py` | 1048 | 1 |
 | `engine/gate_policy.py` | 703 | 3 |
@@ -52,4 +52,4 @@ Generated 2026-12-29. 49 files, 24465 lines, standard library only.
 | `hooks/research-verdict-recorder.py` | 159 | 0 |
 | `hooks/witness-gate.py` | 62 | 0 |
 | `hooks/witness-reinject.py` | 42 | 0 |
-| `tests/test_hooks.py` | 424 | 0 |
+| `tests/test_hooks.py` | 426 | 0 |
