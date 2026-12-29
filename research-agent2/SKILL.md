@@ -1,129 +1,45 @@
 ---
 name: research-agent2
-description: EXPERIMENTAL observer-model fork of research-agent. The full 7-phase NotebookLM research methodology PLUS an in-session witness/accountability loop that checkpoints the session, has an independent witness subagent audit it against a non-negotiable core, and mechanically blocks Q&A until the session followed protocol. Use when research accuracy is critical and must be provably followed. The stable research-agent skill remains the production fallback.
+description: EXPERIMENTAL observer-model fork of research-agent. The NotebookLM research methodology run as an evidence flow in which the session is a dispatcher: `flow next` prints the one command to run, fresh-context worker subagents judge every answer, lead and fix (their output applied as data by a recorder hook), and independent witness subagents grade what the research uses against the corpus text. Use when research accuracy is critical and must be provably followed. The stable /research-agent skill remains the production fallback.
 ---
 
-# Research Agent 2 — Observer Model
+# Research Agent 2: the dispatcher's page (plan 0006)
 
-⚠️ **Experimental fork.** Self-contained copy of the research-agent methodology
-plus an accountability layer. The stable `research-agent` skill is untouched and
-remains the production fallback.
+`EV` = `python3 ~/projects/research-agent/control-plane/scripts/evidence.py`; `W` = `.../scripts/witness.py`. Paths are absolute; never `cd` into the project to launch.
 
-This stub is thin on depth (progressive disclosure) but **complete on the rules
-that must never be skipped**. Do not treat the summary below as a substitute for
-reading the full methodology — the witness-gate mechanically blocks Q&A until you
-confirm you read it.
+## The loop
 
-**Paths in this skill use `$RESEARCH_AGENT_HOME`** (default `~/research-agent`) as
-the research workspace, and `witness.py` as shorthand for
-`$RESEARCH_AGENT_HOME/observer/witness.py`. Set `RESEARCH_AGENT_HOME` to relocate
-the workspace. See `../observer/README.md` for install and hook wiring.
+1. `EV flow next --notebook <ID>`. It prints one command, why, and the protocol section a refusal of it belongs to.
+2. Run that command.
+3. If it built a manifest: spawn **one Explore subagent per manifest printed**, the 3-line `RA2-WITNESS v1` prompt verbatim and `model: <pin>` when the spawn line names one (nothing else on the Agent call). When the worker's task notification arrives, run `EV flow status` (it lists each `J<k>` result) or `EV flow next`; the recorder's `systemMessage` may not surface for a background spawn (G6).
+4. `EV flow next` again. The one branch is yours: row 10 asks another question, or `flow next --closing` when the round's purpose is answered; once DISPOSE has run, `flow next` keeps the closing branch without the flag. A chase round (`purpose "chase: <thread>"`) runs asks aimed at the thread, cap 5, and may register corpus claims with no ask.
 
----
+## Five standing rules
 
-## ⛔ THE NON-NEGOTIABLE CORE (source: `critical-core.json`)
+- **Never type a judgment.** No `round eval`, `claim grade`, `claim import`/`add`, `lead dispose`, `claim retire`, `finding add`, `territory propose --status`, split or successor by hand: the ASK, DISPOSE, REMEDIATE, COVER and FINDINGS workers do these and the recorder applies their output (`territory propose --from-verdict` and `phase reopen` are routing steps `flow next` prints, not judgments). Your typed judgments are counted on the record, not blocked; the number G5 drives to zero.
+- **Never read an answer.** `ask` prints the grounding line and counts only. The next question comes from what `flow next` prints under the ask command: the last eval's five fields and the thin-spot leads. The registry is the mental model.
+- **Cards go to the user.** `escalation show E<n>`: paste the card into your visible reply, then open with a **converging-or-stuck verdict** read from the card's trajectory lines (OPEN threads per COVER pass falling? each chase closing its thread? the cap and worst case named), then your recommendation with a **staged stop point** (the next measurable milestone, and what stopping now loses). "`continue` because it is the only option the tool applies" is not a recommendation. Ask with the option list, record the answer verbatim with `escalation resolve`. The user's decisions carry.
+- **State comes from the tool.** `flow status` for state, `report` for every number, `job show` / `verdict show` for a run; never memory, never a task notification's figure.
+- **A refusal names a step: do it. A dead end raises a STEER.** Read a REFUSED worker's or witness's own commands (`job show`, its sidechain) before anything else; never work around the tool.
 
-These are the disciplines that, when skipped, silently compromise the corpus.
-They are enforced three ways: stated here, re-injected after every Q&A by
-`witness-reinject.py`, and audited by the witness subagent. **blocker** = research
-is invalid if violated.
+## Setup (once, in this order)
 
-1. **methodology-loaded** (blocker) — Read the full `methodology/SKILL.md` + appendices this session. The stub is not a substitute.
-2. **scope-recorded** (blocker) — One-sentence central question + output mode recorded before any NotebookLM work.
-3. **persona-set** (blocker) — Configure the research-corpus-analyst persona before any Q&A. Never run `configure` without `--persona`.
-4. **corpus-gate** (blocker) — Audit ran, hard-rejects deleted, ≥15 RECOGNIZED Tier 1-3 sources before Q&A. Unknown-domain and subject-doc sources do not count.
-5. **no-context-in-exploration** (major) — Phase 3A questions carry no application/architecture framing.
-6. **bidirectional-eval** (major) — After every response, run the 5 checks before the next question.
-7. **save-every-note** (major) — Every Q&A saved with `--save-as-note`.
-8. **falsification** (blocker) — Apply Alexander's Question to the central claim; name what would disprove it and confirm that evidence is absent.
-9. **competing-hypotheses** (major) — Test alternatives (ACH / devil's advocate) before committing to the lead conclusion.
-10. **no-single-source-anchor** (blocker) — No conclusion anchored to one source; triangulate every major claim.
-11. **gaps-surfaced** (major) — Honest intelligence-gaps section in the findings.
-12. **no-fabrication** (blocker) — Every factual claim traces to a corpus source; findings vs inference labeled; nothing from general knowledge.
-13. **linchpin-triangulation** (blocker) — Load-bearing single-source findings are triangulated or confidence-capped DURING Phase 3, never deferred to a phase-5 flag.
-14. **fan-out** (major) — Every answer's thin-spots/new entities/linchpins spawn follow-ups. A surfaced-but-unfollowed lead is a deviation. No pre-scripted lists.
-14b. **phase-exit-depth** (major) — A phase may not be exited on floor depth. The per-phase witness territory-maps the phase from the corpus and measures coverage; sampling a few threads while the corpus supports many more reopens the phase. Compliance is not depth; a minimum is never a reason to advance.
-15. **spec-coverage** (blocker) — Decompose the deliverable into its parts; saturate EACH. A compound question half-answered still looks exhaustive — that is the trap.
-16. **exhaustion** (blocker) — Termination requires an adversarial completeness critic to certify saturation (zero veins clearing the bar: distinct axis / multi-source / taxonomy-changing). The FINAL certifying pass must be a FRESH INDEPENDENT critic, not the actor's self-view. Certified via `witness.py completeness --result CLEAN`; the deliverable write is hard-blocked until then.
-17. **conclusion-dependencies** (blocker) — Before certifying, adversarially attack the surviving conclusion's OWN load-bearing dependencies (any fallback/backstop/"survives only in bounded form because X" escape hatch). Test every steelman/evidence citation in BOTH directions; one-directional evidence use is a deviation. A conclusion whose backstop was never interrogated is not saturated.
-
-## ⛔ NO MINIMUM — THE BAR IS MASTERY
-
-There is no minimum question count and no target. The DA-minimum tier, the 5-round
-ladder, and the phase-transition criteria are **floors, never goals**. This skill's
-purpose is to make you a subject-matter expert on the nominated topic — a brain
-extension, not a frozen generalist. The only acceptable end-state is 100% mastery of
-the corpus: able to reconstruct the field, challenge it, and locate its edges.
-Whatever it takes to get there is the method. Converging early to hit a soft deadline
-is a failure. A user check-in ("let's talk when you're done with X") is
-pause-and-report, NOT permission to wrap up. Termination is a mastery condition
-certified adversarially, never a self-declared floor-hit.
-
----
-
-## Run order (mechanically gated)
-
-**Step 0 — initialize observer + read the gotchas seed:**
-```bash
-python3 "$RESEARCH_AGENT_HOME/observer/witness.py" init \
-  --notebook <ID> --question "<central question>" --mode <output-mode>
 ```
-
-**Step 1 — read the full methodology, then confirm:**
-Read `methodology/SKILL.md` and the appendices below. Then:
-```bash
-python3 "$RESEARCH_AGENT_HOME/observer/witness.py" loaded --notebook <ID>
+W init --notebook <ID> --question "<one-sentence central question>" --mode <output mode>
+# read, in this skill's folder: methodology/SKILL.md (Phase 0; Phase 3, the research journey) and methodology/QUESTION-FRAMEWORKS.md
+W loaded --notebook <ID>
+~/.local/bin/notebooklm configure --persona "<research-corpus-analyst>" -n <ID>      # before init: the gate denies it after
+python3 ~/projects/research-agent/control-plane/scripts/source-audit.py --notebook <ID>   # >= 15 Tier 1-3 sources
+EV dump --notebook <ID>
+EV init --notebook <ID> --witness-model <opus|sonnet|haiku|fable> --alarm-tokens-phase N --alarm-runs-phase N --alarm-tokens-run N
+EV source set-role <sid> subject|excluded --notebook <ID>          # for every CHECK ROLE line init printed, and `excluded` for every CHECK TOPIC source the audit flagged (G6 D6: 28 flagged, none excluded; off-topic sources became threads and each cost a chase round)
+EV flow next --notebook <ID>
 ```
-Until this is recorded, all `notebooklm ask` calls are DENIED.
+The judging slices (the five checks, the quote-is-the-find rule, the grades, the dispositions, the absence rule, re-read the whole item) reach the workers inside their briefs, where the recorder proves they were read; you read the question methodology.
 
-**Steps 2-N — run Phases 0-7 with the witness loop.**
-Follow **`OBSERVER-PROTOCOL.md`** in this directory: checkpoint at every phase
-boundary (and at least every 8 questions), spawn the independent witness subagent,
-record its verdict. A FAIL blocks Q&A until remediated. Fan out from every answer;
-triangulate load-bearing single-source findings in-phase.
+## Reference and paths
 
-**Before the deliverable — the termination hard-wall.** Run the hybrid completeness
-critic (cold-subagent spec-coverage audit + actor deep vein critique). Chase every
-open vein it finds; re-run until CLEAN. Then:
-```bash
-python3 "$RESEARCH_AGENT_HOME/observer/witness.py" completeness \
-  --notebook <ID> --result CLEAN --parts "<parts saturated>"
-```
-`completeness-gate.py` DENIES writing the findings doc until this is recorded.
-Finish with a final witness pass and an Accountability Record appended to the doc.
-
----
-
-## Methodology (read in this order)
-
-### FIRST — the authoritative SKILL (non-negotiable)
-- **`methodology/SKILL.md`** — the 7-phase flow, Phase 0 scope, autonomy rules, hard gates.
-
-### THEN — the appendices
-- `methodology/SOURCE-QUALITY.md`
-- `methodology/QUESTION-FRAMEWORKS.md`
-- `methodology/BIAS-PREVENTION.md`
-- `methodology/COMPLETION-AND-DELIVERABLES.md`
-- `methodology/NOTEBOOKLM-INTEGRATION.md`
-
-### Observer layer
-- `OBSERVER-PROTOCOL.md` — the witness loop (checkpoint → witness subagent → verdict → remediate → gotchas).
-- `critical-core.json` — the enforced rule spine.
-
----
-
-## Workspace, notebook index, output paths
-
-All under `$RESEARCH_AGENT_HOME` (default `~/research-agent`):
-
-- Findings: `$RESEARCH_AGENT_HOME/findings/<slug>-YYYY-MM-DD.md`
-  (the path must contain a `/findings/` segment — that is what `completeness-gate.py` guards).
-- Notebook index: `$RESEARCH_AGENT_HOME/observability/notebook-index.json`
-- Witness state: `$RESEARCH_AGENT_HOME/observability/witness-state/<ID>.json`
-- Gotchas ledger: `$RESEARCH_AGENT_HOME/observability/gotchas.json`
-
-## Requires
-- `notebooklm` skill active and authenticated (`notebooklm auth check`)
-- The observer runtime installed and its hooks wired (see `../observer/README.md`)
-- Effort policy: run at the highest reasoning effort available. The observer loop
-  is deliberately expensive; it exists for research where correctness dominates cost.
+- `reference/OBSERVER-PROTOCOL.md`: the full evidence flow, by section; `flow next` names the section a refusal belongs to. `critical-core.json`: the rule spine, with what enforces each rule.
+- Findings: `~/projects/research-agent/library/findings/<topic>/<slug>-YYYY-MM-DD.md` (Write/Edit only, after `flow next` prints the deliverable step; then `EV verify-doc`).
+- Notebook index `~/projects/research-agent/observability/notebook-index.json`; registry `observability/evidence/<ID>/evidence-registry.json` (written only by `evidence.py`); witness state `observability/witness-state/<ID>.json`.
+- Requires the `notebooklm` skill authenticated (`notebooklm auth check`); the binary is `~/.local/bin/notebooklm`, not on the Bash PATH.

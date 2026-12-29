@@ -1,646 +1,195 @@
 ---
 name: notebooklm
-description: Complete API for Google Gemini Notebook (formerly NotebookLM) - full programmatic access including features not in the web UI. Create notebooks, add sources, generate all artifact types, download in multiple formats. Activates on explicit /notebooklm or intent like "create a podcast about X"
+description: Operates Google NotebookLM (renamed Gemini Notebook) through the notebooklm-py CLI or its Python API. Creates notebooks, adds sources, runs web research, asks grounded questions, and generates and downloads podcasts, videos, slide decks, infographics, reports, quizzes, flashcards and mind maps. Use when the user types /notebooklm, mentions NotebookLM, Gemini Notebook or notebooklm-py, or asks for something it makes, such as "create a podcast about X", "turn this into an audio overview" or "make flashcards from these documents". Not for the generic Gemini API.
 ---
 
-# NotebookLM Automation
+# NotebookLM automation
 
-Complete programmatic access to Google NotebookLM—including capabilities not exposed in the web UI. Create notebooks, add sources (URLs, YouTube, PDFs, audio, video, images), chat with content, generate all artifact types, and download results in multiple formats.
+Written for notebooklm-py v0.8.7. Google renamed NotebookLM to Gemini Notebook in July 2026, but the package and the `notebooklm` command kept their names. Versions before 0.8.1 call the old host, so check `notebooklm --version` if requests fail for no clear reason.
 
-> **Rebrand (July 2026): NotebookLM is now [Gemini Notebook](https://blog.google/innovation-and-ai/products/gemini-notebook/notebooklm-gemini-notebook/).** It is the same standalone product (now also reachable inside the Gemini app), existing links redirect automatically, and this library drives the same underlying service. The package keeps the `notebooklm-py` name and the `notebooklm` CLI. As of notebooklm-py **0.8.1** the default host moved from `https://notebooklm.google.com` to `https://notebook.google.com`; the old host still resolves for existing setups. If automation was "patchy," confirm you are on **0.8.1+** (`notebooklm --version`) so requests hit the current host.
+Use the CLI for agent work. Use the Python API only when the user wants application code or the CLI can't do the job.
 
-## Installation
+When this file and `notebooklm <command> --help` disagree, trust the help. It matches the installed version.
 
-**From PyPI (Recommended):**
-```bash
-pip install notebooklm-py
-```
+| Read this | When |
+|---|---|
+| [references/setup.md](references/setup.md) | Installing, headless or CI login, several accounts, parallel agents |
+| [references/generation.md](references/generation.md) | Choosing formats, styles, timeouts, languages, or a chat persona |
+| [references/python-api.md](references/python-api.md) | Writing Python against the library |
 
-**From GitHub (use latest release tag, NOT main branch):**
-```bash
-# Get the latest release tag (using curl)
-LATEST_TAG=$(curl -s https://api.github.com/repos/teng-lin/notebooklm-py/releases/latest | grep '"tag_name"' | cut -d'"' -f4)
-pip install "git+https://github.com/teng-lin/notebooklm-py@${LATEST_TAG}"
-```
-
-⚠️ **DO NOT install from main branch** (`pip install git+https://github.com/teng-lin/notebooklm-py`). The main branch may contain unreleased/unstable changes. Always use PyPI or a specific release tag, unless you are testing unreleased features.
-
-**Skill install methods:**
-
-- `notebooklm skill install` installs this skill into the supported local agent directories managed by the CLI.
-- `npx skills add teng-lin/notebooklm-py` installs this skill from the GitHub repository into compatible agent skill directories.
-- If you are already reading this file inside an agent skill directory, the skill is already installed. You only need the Python package and authentication below.
-
-**CLI-managed install:**
-```bash
-notebooklm skill install
-```
-
-## New in 0.8.1–0.8.2
-
-Capabilities added since the 0.8.0 baseline that matter for research workflows:
-
-| Command | What it does |
-|---------|--------------|
-| `notebooklm source search "<query>" [--limit N] [-s <id>]` | Ranked passage search across the notebook's indexed sources. Returns `source_id`, `text`, `rank`, and source-relative span. Use it to confirm a claim actually appears in a named source (triangulation / linchpin verification) without a full chat turn. |
-| `notebooklm research discover "<query>" [--mode default\|raw\|curious\|curious_raw]` | Single-call "Discover sources": returns ranked sources plus an overview immediately, and preserves a task ID for later import. |
-| `notebooklm collection <list\|create\|add\|remove\|rename\|delete>` | Account-level buckets that group whole notebooks (playlist-style). Sibling of `label`, which groups sources *within* a notebook. |
-| `notebooklm copy "<title>" [-n <id>] [--use --json]` | Copy a notebook including its sources and Studio artifacts. |
-| `notebooklm research cancel <run_id>` / chat `session_status` / `cancel` | Inspect and stop long-running research and chat generations. |
-
-**Auth check (0.8.x):** prefer `notebooklm auth check --test --json` and require `.status == "ok"` and `.checks.token_fetch == true`. Add `--passive` when the check must be strictly read-only.
-
-**Storage layout:** the pre-profiles home-root layout auto-migrates to `~/.notebooklm/profiles/default/` on first run. Direct `AuthTokens` storage loading is deprecated in favor of `NotebookLMClient.from_storage()` (both removed in v1.0).
-
-**Deep-research waits:** the CLI wait default is now 1,800s (was 300s), which also reduces the import-duplication retry loop noted below. Passing an explicit `--timeout 600+` is still the safe practice.
-
-> An **Android backend** (native gRPC + master-token auth) also shipped in 0.8.2 as an alternative to the Web/cookie backend for unattended or UI-drift-prone use. This skill stays on the default **Web backend**; the Android path is a future option, not the documented default here.
-
-## Prerequisites
-
-**IMPORTANT:** Before using any command, you MUST authenticate:
+## Check login first
 
 ```bash
-notebooklm login          # Opens browser for Google OAuth
-notebooklm list           # Verify authentication works
+notebooklm auth check --test --json
 ```
 
-If commands fail with authentication errors, re-run `notebooklm login`.
+Continue only when `.status == "ok"` and `.checks.token_fetch == true`. If not, run `notebooklm login`, which opens a browser, then check again.
 
-### CI/CD, Multiple Accounts, and Parallel Agents
+`notebooklm status` shows the selected notebook. It doesn't tell you whether login works.
 
-For automated environments, multiple accounts, or parallel agent workflows:
+`--test` can refresh and save cookies. Add `--passive` when the check must not change anything, such as while diagnosing a failure.
 
-| Variable | Purpose |
-|----------|---------|
-| `NOTEBOOKLM_HOME` | Custom config directory (default: `~/.notebooklm`) |
-| `NOTEBOOKLM_AUTH_JSON` | Inline auth JSON - no file writes needed |
+Never print, log or commit `storage_state.json` or `master_token.json`. Each one grants access to the Google account.
 
-**CI/CD setup:** Set `NOTEBOOKLM_AUTH_JSON` from a secret containing your `storage_state.json` contents.
+## When to ask first
 
-**Multiple accounts:** Use different `NOTEBOOKLM_HOME` directories per account.
+Run these without asking:
 
-**Parallel agents:** The CLI stores notebook context in a shared file (`~/.notebooklm/context.json`). Multiple concurrent agents using `notebooklm use` can overwrite each other's context.
+- Read-only commands: `status`, `auth check`, `list`, `source list`, `source search`, `artifact list`, `note list`, `research status`, `language list`, `language get`, `usage`, and `history` without `--save` or `--clear`.
+- `create`, `source add`, `configure`, and `ask` without `--save-as-note` or `--new`.
+- `use`, but only when no other agent is working.
+- `source wait`, `artifact wait` and `research wait` in the background, meaning a subagent or a background shell command.
 
-**Solutions for parallel workflows:**
-1. **Always use explicit notebook ID** (recommended): Pass `-n <notebook_id>` (for `wait`/`download` commands) or `--notebook <notebook_id>` (for others) instead of relying on `use`
-2. **Per-agent isolation:** Set unique `NOTEBOOKLM_HOME` per agent: `export NOTEBOOKLM_HOME=/tmp/agent-$ID`
-3. **Use full UUIDs:** Avoid partial IDs in automation (they can become ambiguous)
+Ask before running these:
 
-## Agent Setup Verification
+| Command | Reason |
+|---|---|
+| Any deletion: notebooks, sources (including `source clean`), notes, artifacts, labels (including `label generate --scope all`), collections, profiles | Can't be undone |
+| `ask --new` | Permanently deletes the notebook's current conversation |
+| `research cancel`, `auth logout`, `clear`, `history --clear` | Discards work or state |
+| Any `share` command except `share status` | Changes who can see the notebook |
+| `language set` | Changes the output language for the whole account. `--language` on one generate command avoids that |
+| `generate` (every type) | Slow, and can hit rate limits |
+| `download` (every type) | Writes files |
+| `source wait`, `artifact wait` or `research wait` in the main conversation | Blocks it for minutes |
+| `ask --save-as-note`, `history --save` | Writes a note |
+| `--import-all`, unless the user asked for the found sources to be added | Adds sources to the notebook |
 
-Before starting workflows, verify the CLI is ready:
+Besides a direct yes, these count as approval:
 
-1. `notebooklm status` → Should show "Authenticated as: email@..."
-2. `notebooklm list --json` → Should return valid JSON (even if empty notebooks list)
-3. If either fails → Run `notebooklm login`
+- The user asked for the finished result, such as "make a podcast from these and download it when it's ready". That approves the generate, wait and download steps for that result.
+- The user ran another skill whose written steps include the command. That approves those steps and nothing beyond them.
 
-## When This Skill Activates
+Approval comes from the user, never from the CLI. Once you have it, pass `--yes`. Some commands, including `ask --new --json` and `share remove --json`, run without a prompt, so a missing prompt is not consent.
 
-**Explicit:** User says "/notebooklm", "use notebooklm", or mentions the tool by name
+## Rules for every workflow
 
-**Intent detection:** Recognize requests like:
-- "Create a podcast about [topic]"
-- "Summarize these URLs/documents"
-- "Generate a quiz from my research"
-- "Turn this into an audio overview"
-- "Create flashcards for studying"
-- "Generate a video explainer"
-- "Make an infographic"
-- "Create a mind map of the concepts"
-- "Download the quiz as markdown"
-- "Add these sources to NotebookLM"
+1. **Use `--json` and keep the full IDs.** Partial IDs work but can become ambiguous.
 
-## Autonomy Rules
+   | Command | ID to keep |
+   |---|---|
+   | `create` | `.notebook.id` |
+   | `source add` | `.source.id`. The reply has no status |
+   | `generate <type>` | `.task_id`. This is also the artifact ID for `artifact wait` and for `-a` on a download |
+   | `generate mind-map` | None needed. It returns the finished `mind_map`, so don't run `artifact wait` |
+   | `source add-research --no-wait` | `.poll_task_id`, or `.task_id` if that's absent. This is the run ID |
+   | `research wait --import-all` | `.imported_sources[].id` |
 
-**Run automatically (no confirmation):**
-- `notebooklm status` - check context
-- `notebooklm auth check` - diagnose auth issues
-- `notebooklm list` - list notebooks
-- `notebooklm source list` - list sources
-- `notebooklm artifact list` - list artifacts
-- `notebooklm language list` - list supported languages
-- `notebooklm language get` - get current language
-- `notebooklm language set` - set language (global setting)
-- `notebooklm artifact wait` - wait for artifact completion (in subagent context)
-- `notebooklm source wait` - wait for source processing (in subagent context)
-- `notebooklm research status` - check research status
-- `notebooklm research wait` - wait for research (in subagent context)
-- `notebooklm use <id>` - set context (⚠️ SINGLE-AGENT ONLY - use `-n` flag in parallel workflows)
-- `notebooklm create` - create notebook
-- `notebooklm ask "..."` - chat queries (without `--save-as-note`)
-- `notebooklm history` - display conversation history (read-only)
-- `notebooklm source add` - add sources
-- `notebooklm configure` - set chat persona, mode, or response length
+2. **Pass `-n <notebook_id>` on every notebook command.** `notebooklm use` writes a shared context file, so parallel agents overwrite each other's selection. It matters most for `delete`, which removes the currently selected notebook when `-n` is missing. Agents running at the same time also need separate profiles, covered in [references/setup.md](references/setup.md).
+3. **Wait for each source before chat or generation.** Require exit 0 and `status == "ready"` from `source wait`. A source that is still processing gives incomplete answers.
+4. **Download by artifact ID** with `-a <artifact_id>`. Without it, the CLI picks the latest artifact of that type, which may come from a different run.
+5. **Pass `--run-id <run_id>`** to `research wait` and `research status`, so overlapping runs can't be confused.
+6. **Don't poll or wait in the main conversation.** Put the wait and the step that depends on it in one background job, joined with `&&`, so the download runs only if the wait succeeds. If there is no way to run in the background, ask to wait in the foreground or give the user the exact commands.
 
-**Ask before running:**
-- `notebooklm delete` - destructive
-- `notebooklm generate *` - long-running, may fail
-- `notebooklm download *` - writes to filesystem
-- `notebooklm artifact wait` - long-running (when in main conversation)
-- `notebooklm source wait` - long-running (when in main conversation)
-- `notebooklm research wait` - long-running (when in main conversation)
-- `notebooklm ask "..." --save-as-note` - writes a note
-- `notebooklm history --save` - writes a note
+Keep progress updates to a line, and include the ID they refer to.
 
-## Quick Reference
+## Commands
 
-| Task | Command |
-|------|---------|
-| Authenticate | `notebooklm login` |
-| Diagnose auth issues | `notebooklm auth check` |
-| Diagnose auth (full) | `notebooklm auth check --test` |
-| List notebooks | `notebooklm list` |
-| Create notebook | `notebooklm create "Title"` |
-| Set context | `notebooklm use <notebook_id>` |
-| Show context | `notebooklm status` |
-| Set chat mode | `notebooklm configure --mode detailed` |
-| Set custom persona | `notebooklm configure --persona "Act as a research analyst"` |
-| Set response length | `notebooklm configure --response-length longer` |
-| Configure (specific notebook) | `notebooklm configure --persona "..." -n <notebook_id>` |
-| Add URL source | `notebooklm source add "https://..."` |
-| Add file | `notebooklm source add ./file.pdf` |
-| Add YouTube | `notebooklm source add "https://youtube.com/..."` |
-| List sources | `notebooklm source list` |
-| Delete source by ID | `notebooklm source delete <source_id> --yes` |
-| Delete source by exact title | `notebooklm source delete-by-title "Exact Title" --yes` |
-| Wait for source processing | `notebooklm source wait <source_id>` |
-| Web research (fast) | `notebooklm source add-research "query"` |
-| Web research (deep) | `notebooklm source add-research "query" --mode deep --no-wait` |
-| Check research status | `notebooklm research status` |
-| Wait for research | `notebooklm research wait --import-all` |
-| Chat | `notebooklm ask "question"` |
-| Chat (specific sources) | `notebooklm ask "question" -s src_id1 -s src_id2` |
-| Chat (with references) | `notebooklm ask "question" --json` |
-| Chat (save answer as note) | `notebooklm ask "question" --save-as-note` |
-| Chat (save with title) | `notebooklm ask "question" --save-as-note --note-title "Title"` |
-| Show conversation history | `notebooklm history` |
-| Save all history as note | `notebooklm history --save` |
-| Continue specific conversation | `notebooklm ask "question" -c <conversation_id>` |
-| Save history with title | `notebooklm history --save --note-title "My Research"` |
-| Get source fulltext | `notebooklm source fulltext <source_id>` |
-| Get source guide | `notebooklm source guide <source_id>` |
-| Generate podcast | `notebooklm generate audio "instructions"` |
-| Generate podcast (JSON) | `notebooklm generate audio --json` |
-| Generate podcast (specific sources) | `notebooklm generate audio -s src_id1 -s src_id2` |
-| Generate video | `notebooklm generate video "instructions"` |
-| Generate report | `notebooklm generate report --format briefing-doc` |
-| Generate report (append instructions) | `notebooklm generate report --format study-guide --append "Target audience: beginners"` |
-| Generate quiz | `notebooklm generate quiz` |
-| Revise a slide | `notebooklm generate revise-slide "prompt" --artifact <id> --slide 0` |
-| Check artifact status | `notebooklm artifact list` |
-| Wait for completion | `notebooklm artifact wait <artifact_id>` |
-| Download audio | `notebooklm download audio ./output.mp3` |
-| Download video | `notebooklm download video ./output.mp4` |
-| Download slide deck (PDF) | `notebooklm download slide-deck ./slides.pdf` |
-| Download slide deck (PPTX) | `notebooklm download slide-deck ./slides.pptx --format pptx` |
-| Download report | `notebooklm download report ./report.md` |
-| Download mind map | `notebooklm download mind-map ./map.json` |
-| Download data table | `notebooklm download data-table ./data.csv` |
-| Download quiz | `notebooklm download quiz quiz.json` |
-| Download quiz (markdown) | `notebooklm download quiz --format markdown quiz.md` |
-| Download flashcards | `notebooklm download flashcards cards.json` |
-| Download flashcards (markdown) | `notebooklm download flashcards --format markdown cards.md` |
-| Delete notebook | `notebooklm notebook delete <id> --yes` |
-| List languages | `notebooklm language list` |
-| Get language | `notebooklm language get` |
-| Set language | `notebooklm language set zh_Hans` |
+| Goal | Command |
+|---|---|
+| List or create notebooks | `notebooklm list --json`, `notebooklm create "Title" --json` |
+| Copy a notebook with its sources and artifacts | `notebooklm copy "New title" -n <nb> --json` |
+| Delete a notebook | `notebooklm delete -n <nb> --yes` |
+| Add a URL, YouTube link or file | `notebooklm source add <input> -n <nb> --json` |
+| Wait for a source | `notebooklm source wait <src> -n <nb> --timeout 600 --json` |
+| Find a passage in the sources, ranked, without using a chat turn | `notebooklm source search "claim or phrase" -n <nb> --limit 10 --json` |
+| Read a source's full indexed text | `notebooklm source fulltext <src> -n <nb> --json` |
+| Delete a source by ID or exact title | `notebooklm source delete <src> -n <nb> --yes`, `notebooklm source delete-by-title "Exact Title" -n <nb> --yes` |
+| Ask, limited to some sources | `notebooklm ask "question" -n <nb> -s <src1> -s <src2> --json` |
+| Continue one conversation | `notebooklm ask "question" -n <nb> -c <conversation_id> --json` |
+| Save an answer or the history as a note | `notebooklm ask "question" -n <nb> --save-as-note --note-title "Title"`, `notebooklm history -n <nb> --save` |
+| Quick one-call source discovery | `notebooklm research discover "query" -n <nb> --json` |
+| Generate | `notebooklm generate <type> "instructions" -n <nb> --json` |
+| Revise one slide, numbered from 0 | `notebooklm generate revise-slide "change" -n <nb> --artifact <id> --slide 0 --json` |
+| Download one artifact, or all of a type | `notebooklm download <type> <path> -n <nb> -a <id>`, `notebooklm download <type> --all -n <nb>` |
+| Group notebooks | `notebooklm collection list --json` |
+| Check remaining quota | `notebooklm usage --json` |
 
-**Parallel safety:** Use explicit notebook IDs in parallel workflows. Commands supporting `-n` shorthand: `artifact wait`, `source wait`, `research wait/status`, `download *`. Download commands also support `-a/--artifact`. Other commands use `--notebook`. For chat, use `-c <conversation_id>` to target a specific conversation.
+`collection create` ends with an unknown-write error even when it works. Check `collection list` instead of running it again.
 
-**Partial IDs:** Use first 6+ characters of UUIDs. Must be unique prefix (fails if ambiguous). Works for ID-based commands such as `use`, `source delete`, and `wait`. For exact source-title deletion, use `source delete-by-title "Title"`. For automation, prefer full UUIDs to avoid ambiguity.
+**Leaving sources out.** The CLI has no exclude option. To keep a source out of an answer or an artifact, pass the ones you do want with `-s`. That's faster than deleting and can be undone, so prefer it when the source might be useful later.
 
-**Source filtering:** Use `-s`/`--source` to include specific sources or `-x`/`--exclude-source` to exclude sources from queries and generation. Exclusion is preferred over deletion for quality filtering: it's faster, reversible, and enables multi-topic source juggling within a single notebook.
+**Citations.** `references[].cited_text` in `ask --json` is often a snippet or a heading, not the full passage. Check the wording with `source search` or `source fulltext`.
 
-| Task | Command |
-|------|---------|
-| Ask using only specific sources | `notebooklm ask "question" -s <id1> -s <id2>` |
-| Ask excluding bad sources | `notebooklm ask "question" -x <bad_id1> -x <bad_id2>` |
-| Generate excluding sources | `notebooklm generate audio "prompt" -x <bad_id>` |
-| Combine include + exclude | `notebooklm ask "question" -s <id1> -s <id2> -x <id3>` |
+## Sources to a finished artifact
 
-## Command Output Formats
+1. `notebooklm create "Research: topic" --json`
+2. `notebooklm source add <input> -n <nb> --json` for each input. If one fails, report it and continue with the rest.
+3. `notebooklm source wait <src> -n <nb> --timeout 600 --json` for each source.
+4. `notebooklm generate audio "instructions" -n <nb> --json`. Keep `.task_id`.
+5. Wait and download in one background job:
 
-Commands with `--json` return structured data for parsing:
-
-**Create notebook:**
-```
-$ notebooklm create "Research" --json
-{"id": "abc123de-...", "title": "Research"}
-```
-
-**Add source:**
-```
-$ notebooklm source add "https://example.com" --json
-{"source_id": "def456...", "title": "Example", "status": "processing"}
-```
-
-**Generate artifact:**
-```
-$ notebooklm generate audio "Focus on key points" --json
-{"task_id": "xyz789...", "status": "pending"}
-```
-
-**Chat with references:**
-```
-$ notebooklm ask "What is X?" --json
-{"answer": "X is... [1] [2]", "conversation_id": "...", "turn_number": 1, "is_follow_up": false, "references": [{"source_id": "abc123...", "citation_number": 1, "cited_text": "Relevant passage from source..."}, {"source_id": "def456...", "citation_number": 2, "cited_text": "Another passage..."}]}
-```
-
-**Source fulltext (get indexed content):**
-```
-$ notebooklm source fulltext <source_id> --json
-{"source_id": "...", "title": "...", "char_count": 12345, "content": "Full indexed text..."}
-```
-
-**Understanding citations:** The `cited_text` in references is often a snippet or section header, not the full quoted passage. The `start_char`/`end_char` positions reference NotebookLM's internal chunked index, not the raw fulltext. Use `SourceFulltext.find_citation_context()` to locate citations:
-```python
-fulltext = await client.sources.get_fulltext(notebook_id, ref.source_id)
-matches = fulltext.find_citation_context(ref.cited_text)  # Returns list[(context, position)]
-if matches:
-    context, pos = matches[0]  # First match; check len(matches) > 1 for duplicates
-```
-
-**Extract IDs:** Parse the `id`, `source_id`, or `task_id` field from JSON output.
-
-## Generation Types
-
-All generate commands support:
-- `-s, --source` to use specific source(s) instead of all sources
-- `--language` to set output language (defaults to configured language or 'en')
-- `--json` for machine-readable output (returns `task_id` and `status`)
-- `--retry N` to automatically retry on rate limits with exponential backoff
-
-| Type | Command | Options | Download |
-|------|---------|---------|----------|
-| Podcast | `generate audio` | `--format [deep-dive\|brief\|critique\|debate]`, `--length [short\|default\|long]` | .mp3 |
-| Video | `generate video` | `--format [explainer\|brief]`, `--style [auto\|classic\|whiteboard\|kawaii\|anime\|watercolor\|retro-print\|heritage\|paper-craft]` | .mp4 |
-| Slide Deck | `generate slide-deck` | `--format [detailed\|presenter]`, `--length [default\|short]` | .pdf / .pptx |
-| Slide Revision | `generate revise-slide "prompt" --artifact <id> --slide N` | `--wait`, `--notebook` | *(re-downloads parent deck)* |
-| Infographic | `generate infographic` | `--orientation [landscape\|portrait\|square]`, `--detail [concise\|standard\|detailed]`, `--style [auto\|sketch-note\|professional\|bento-grid\|editorial\|instructional\|bricks\|clay\|anime\|kawaii\|scientific]` | .png |
-| Report | `generate report` | `--format [briefing-doc\|study-guide\|blog-post\|custom]`, `--append "extra instructions"` | .md |
-| Mind Map | `generate mind-map` | *(sync, instant)* | .json |
-| Data Table | `generate data-table` | description required | .csv |
-| Quiz | `generate quiz` | `--difficulty [easy\|medium\|hard]`, `--quantity [fewer\|standard\|more]` | .json/.md/.html |
-| Flashcards | `generate flashcards` | `--difficulty [easy\|medium\|hard]`, `--quantity [fewer\|standard\|more]` | .json/.md/.html |
-
-## Features Beyond the Web UI
-
-These capabilities are available via CLI but not in NotebookLM's web interface:
-
-| Feature | Command | Description |
-|---------|---------|-------------|
-| **Batch downloads** | `download <type> --all` | Download all artifacts of a type at once |
-| **Quiz/Flashcard export** | `download quiz --format json` | Export as JSON, Markdown, or HTML (web UI only shows interactive view) |
-| **Mind map extraction** | `download mind-map` | Export hierarchical JSON for visualization tools |
-| **Data table export** | `download data-table` | Download structured tables as CSV |
-| **Slide deck as PPTX** | `download slide-deck --format pptx` | Download slide deck as editable .pptx (web UI only offers PDF) |
-| **Slide revision** | `generate revise-slide "prompt" --artifact <id> --slide N` | Modify individual slides with a natural-language prompt |
-| **Report template append** | `generate report --format study-guide --append "..."` | Append custom instructions to built-in format templates without losing the format type |
-| **Source fulltext** | `source fulltext <id>` | Retrieve the indexed text content of any source |
-| **Save chat to note** | `ask "..." --save-as-note` / `history --save` | Save Q&A answers or conversation history as notebook notes |
-| **Programmatic sharing** | `share` commands | Manage sharing permissions without the UI |
-| **Programmatic chat config** | `configure --persona "..."` | Set custom system prompt, mode, and response length without the UI |
-
-## Common Workflows
-
-### Research to Podcast (Interactive)
-**Time:** 5-10 minutes total
-
-1. `notebooklm create "Research: [topic]"` — *if fails: check auth with `notebooklm login`*
-2. `notebooklm source add` for each URL/document — *if one fails: log warning, continue with others*
-3. Wait for sources: `notebooklm source list --json` until all status=READY — *required before generation*
-4. `notebooklm generate audio "Focus on [specific angle]"` (confirm when asked) — *if rate limited: wait 5 min, retry once*
-5. Note the artifact ID returned
-6. Check `notebooklm artifact list` later for status
-7. `notebooklm download audio ./podcast.mp3` when complete (confirm when asked)
-
-### Research to Podcast (Automated with Subagent)
-**Time:** 5-10 minutes, but continues in background
-
-When user wants full automation (generate and download when ready):
-
-1. Create notebook and add sources as usual
-2. Wait for sources to be ready (use `source wait` or check `source list --json`)
-3. Run `notebooklm generate audio "..." --json` → parse `artifact_id` from output
-4. **Spawn a background agent** using Task tool:
-   ```
-   Task(
-     prompt="Wait for artifact {artifact_id} in notebook {notebook_id} to complete, then download.
-             Use: notebooklm artifact wait {artifact_id} -n {notebook_id} --timeout 600
-             Then: notebooklm download audio ./podcast.mp3 -a {artifact_id} -n {notebook_id}",
-     subagent_type="general-purpose"
-   )
-   ```
-5. Main conversation continues while agent waits
-
-**Error handling in subagent:**
-- If `artifact wait` returns exit code 2 (timeout): Report timeout, suggest checking `artifact list`
-- If download fails: Check if artifact status is COMPLETED first
-
-**Benefits:** Non-blocking, user can do other work, automatic download on completion
-
-### Document Analysis
-**Time:** 1-2 minutes
-
-1. `notebooklm create "Analysis: [project]"`
-2. `notebooklm source add ./doc.pdf` (or URLs)
-3. `notebooklm ask "Summarize the key points"`
-4. `notebooklm ask "What are the main arguments?"`
-5. Continue chatting as needed
-
-### Bulk Import
-**Time:** Varies by source count
-
-1. `notebooklm create "Collection: [name]"`
-2. Add multiple sources:
    ```bash
-   notebooklm source add "https://url1.com"
-   notebooklm source add "https://url2.com"
-   notebooklm source add ./local-file.pdf
+   notebooklm artifact wait <task_id> -n <nb> --timeout 1200 --json \
+     && notebooklm download audio ./podcast.m4a -a <task_id> -n <nb>
    ```
-3. `notebooklm source list` to verify
 
-**Source limits:** Varies by plan—Standard: 50, Plus: 100, Pro: 300, Ultra: 600 sources per notebook. See [NotebookLM plans](https://support.google.com/notebooklm/answer/16213268) for details. The CLI does not enforce these limits; they are applied by your NotebookLM account.
-**Supported types:** PDFs, YouTube URLs, web URLs, Google Docs, text files, Markdown, Word docs, audio files, video files, images
+To analyze documents without generating anything, stop after step 3 and use `ask`.
 
-### Bulk Import with Source Waiting (Subagent Pattern)
-**Time:** Varies by source count
+Set `--timeout` yourself. The defaults are 120 seconds for `source wait` and 300 for `artifact wait`, and a podcast takes 10 to 20 minutes. [references/generation.md](references/generation.md) lists a timeout for each type.
 
-When adding multiple sources and needing to wait for processing before chat/generation:
+## Deep web research
 
-1. Add sources with `--json` to capture IDs:
+Fast mode takes up to 2 minutes and suits a specific question. Deep mode takes 15 to 30 minutes or more, suits a broad topic, and only searches the web, not Drive.
+
+1. Count the sources already in the notebook with `source list`.
+2. Start without blocking, and keep the run ID:
+
    ```bash
-   notebooklm source add "https://url1.com" --json  # → {"source_id": "abc..."}
-   notebooklm source add "https://url2.com" --json  # → {"source_id": "def..."}
+   notebooklm source add-research "query" -n <nb> --mode deep --no-wait --json
    ```
-2. **Spawn a background agent** to wait for all sources:
-   ```
-   Task(
-     prompt="Wait for sources {source_ids} in notebook {notebook_id} to be ready.
-             For each: notebooklm source wait {id} -n {notebook_id} --timeout 120
-             Report when all ready or if any fail.",
-     subagent_type="general-purpose"
-   )
-   ```
-3. Main conversation continues while agent waits
-4. Once sources are ready, proceed with chat or generation
 
-**Why wait for sources?** Sources must be indexed before chat or generation. Takes 10-60 seconds per source.
+3. Wait and import in the background:
 
-### Deep Web Research (Subagent Pattern)
-**Time:** 2-5 minutes, runs in background
-
-Deep research finds and analyzes web sources on a topic:
-
-1. Create notebook: `notebooklm create "Research: [topic]"`
-2. Start deep research (non-blocking):
    ```bash
-   notebooklm source add-research "topic query" --mode deep --no-wait
+   notebooklm research wait -n <nb> --run-id <run_id> --import-all --timeout 1800 --json
    ```
-3. **Spawn a background agent** to wait and import:
-   ```
-   Task(
-     prompt="Wait for research in notebook {notebook_id} to complete and import sources.
-             Use: notebooklm research wait -n {notebook_id} --import-all --timeout 300
-             Report how many sources were imported.",
-     subagent_type="general-purpose"
-   )
-   ```
-4. Main conversation continues while agent waits
-5. When agent completes, sources are imported automatically
 
-**Alternative (blocking):** For simple cases, omit `--no-wait`:
-```bash
-notebooklm source add-research "topic" --mode deep --import-all
-# Blocks for up to 5 minutes
-```
+   The timeout applies separately to the wait and to the import check, so this can take up to an hour.
 
-**When to use each mode:**
-- `--mode fast`: Specific topic, quick overview needed (5-10 sources, seconds)
-- `--mode deep`: Broad topic, comprehensive analysis needed (20+ sources, 2-5 min)
+4. Count the sources again, then wait for each new one to be ready.
 
-**Research sources:**
-- `--from web`: Search the web (default)
-- `--from drive`: Search Google Drive
+**Short timeouts and duplicates.** Use `--timeout 1800` for deep research and never go below 600. In older versions a short timeout made `research wait --import-all` import every source again on each retry, leaving 3 to 5 copies of each. v0.8.7 sends the import once and skips URLs already in the notebook, but repeat imports can still add duplicates in two cases: the research report has no URL to match, and the skip is lost if the CLI can't list the existing sources first. If the count rises by much more than the run found, sources were duplicated. Get approval to delete the extras before going further.
 
-## Output Style
+If the wait times out, the import never started, because it only runs once research finishes. Check `research status` and run the same wait again. If the import step itself fails, check `source list` before repeating it.
 
-**Progress updates:** Brief status for each step
-- "Creating notebook 'Research: AI'..."
-- "Adding source: https://example.com..."
-- "Starting audio generation... (task ID: abc123)"
+## When something fails
 
-**Fire-and-forget for long operations:**
-- Start generation, return artifact ID immediately
-- Do NOT poll or wait in main conversation - generation takes 5-45 minutes (see timing table)
-- User checks status manually, OR use subagent with `artifact wait`
+Diagnose with read-only commands first: `auth check --test --passive --json`, then the relevant `list` or `status` command. Then tell the user what failed and offer to retry, skip it, or investigate.
 
-**JSON output:** Use `--json` flag for machine-readable output:
-```bash
-notebooklm list --json
-notebooklm auth check --json
-notebooklm source list --json
-notebooklm artifact list --json
-```
+Check the exit code before reading the output:
 
-**JSON schemas (key fields):**
+| Exit code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Known failure: login, not found, rate limit, network, or a timeout in `artifact wait` or `research wait` |
+| 2 | Wrong command or option, or a CLI bug. For `source wait` only, 2 means it timed out |
+| 130 | Interrupted |
 
-`notebooklm list --json`:
-```json
-{"notebooks": [{"id": "...", "title": "...", "created_at": "..."}]}
-```
+With `--json`, errors look like `{"error": true, "code": "...", "message": "..."}`. Wait commands return `{"status": "timeout", "error": "..."}` instead.
 
-`notebooklm auth check --json`:
-```json
-{"checks": {"storage_exists": true, "json_valid": true, "cookies_present": true, "sid_cookie": true, "token_fetch": true}, "details": {"storage_path": "...", "auth_source": "file", "cookies_found": ["SID", "HSID", "..."], "cookie_domains": [".google.com"]}}
-```
+| Problem | What to do |
+|---|---|
+| `AUTH_ERROR`, or `token_fetch` isn't true | Run `notebooklm auth refresh`, then `notebooklm login` if that fails |
+| `RATE_LIMITED`, `GENERATION_FAILED`, or "No result found for RPC ID" | Usually Google's rate limit. Wait 5 to 10 minutes before retrying. Audio, video, quizzes, flashcards, infographics and slide decks hit it most. If it keeps happening, suggest the NotebookLM website |
+| `UNCONFIRMED_WRITE` | The change may have gone through. Check the current state before retrying, or you may create a duplicate |
+| An artifact failed | With approval, `notebooklm artifact retry <id> -n <nb>` reruns it under the same ID |
+| Download fails | Confirm the artifact is `completed` in `artifact list` |
+| "No notebook context" | Add `-n <nb>` |
+| Protocol error | Google may have changed something. Report the version, command and IDs, and check for a newer release. Don't invent a workaround |
 
-`notebooklm source list --json`:
-```json
-{"sources": [{"id": "...", "title": "...", "status": "ready|processing|error"}]}
-```
+Sources go from `preparing` or `processing` to `ready` or `error`. Artifacts go from `pending` or `in_progress` to `completed`, `failed` or `removed`.
 
-`notebooklm artifact list --json`:
-```json
-{"artifacts": [{"id": "...", "title": "...", "type": "Audio Overview", "status": "in_progress|pending|completed|unknown"}]}
-```
+## Updating this skill
 
-**Status values:**
-- Sources: `processing` → `ready` (or `error`)
-- Artifacts: `pending` or `in_progress` → `completed` (or `unknown`)
+This is a customized copy of the skill that ships with notebooklm-py. Don't run `notebooklm skill install`: for a user install it always overwrites this file, which removes the approval rules above.
 
-## Error Handling
+## Traps
 
-**On failure, offer the user a choice:**
-1. Retry the operation
-2. Skip and continue with something else
-3. Investigate the error
+Measured on CLI 0.8.5 in October 2026, and not all rechecked since:
 
-**Error decision tree:**
-
-| Error | Cause | Action |
-|-------|-------|--------|
-| Auth/cookie error | Session expired | Run `notebooklm auth check` then `notebooklm login` |
-| "No notebook context" | Context not set | Use `-n <id>` or `--notebook <id>` flag (parallel), or `notebooklm use <id>` (single-agent) |
-| "No result found for RPC ID" | Rate limiting | Wait 5-10 min, retry |
-| `GENERATION_FAILED` | Google rate limit | Wait and retry later |
-| Download fails | Generation incomplete | Check `artifact list` for status |
-| Invalid notebook/source ID | Wrong ID | Run `notebooklm list` to verify |
-| RPC protocol error | Google changed APIs | May need CLI update |
-
-## Exit Codes
-
-All commands use consistent exit codes:
-
-| Code | Meaning | Action |
-|------|---------|--------|
-| 0 | Success | Continue |
-| 1 | Error (not found, processing failed) | Check stderr, see Error Handling |
-| 2 | Timeout (wait commands only) | Extend timeout or check status manually |
-
-**Examples:**
-- `source wait` returns 1 if source not found or processing failed
-- `artifact wait` returns 2 if timeout reached before completion
-- `generate` returns 1 if rate limited (check stderr for details)
-
-## Known Limitations
-
-**Rate limiting:** Audio, video, quiz, flashcards, infographic, and slide deck generation may fail due to Google's rate limits. This is an API limitation, not a bug.
-
-**Reliable operations:** These always work:
-- Notebooks (list, create, delete, rename)
-- Sources (add, list, delete)
-- Chat/queries
-- Mind-map, study-guide, report, data-table generation
-
-**Unreliable operations:** These may fail with rate limiting:
-- Audio (podcast) generation
-- Video generation
-- Quiz and flashcard generation
-- Infographic and slide deck generation
-
-**Workaround:** If generation fails:
-1. Check status: `notebooklm artifact list`
-2. Retry after 5-10 minutes
-3. Use the NotebookLM web UI as fallback
-
-**Deep research import duplication:** `research wait --import-all` with short timeouts can trigger a retry loop where each retry re-imports all found sources, creating 3-5x duplication. Always use `--timeout 600` or higher for deep research to prevent this. If you observe post-import source counts far exceeding what the research found, duplication has occurred. Delete duplicates before proceeding.
-
-**Processing times vary significantly.** Use the subagent pattern for long operations:
-
-| Operation | Typical time | Suggested timeout |
-|-----------|--------------|-------------------|
-| Source processing | 30s - 10 min | 600s |
-| Research (fast) | 30s - 2 min | 180s |
-| Research (deep) | 15 - 30+ min | 1800s |
-| Notes | instant | n/a |
-| Mind-map | instant (sync) | n/a |
-| Quiz, flashcards | 5 - 15 min | 900s |
-| Report, data-table | 5 - 15 min | 900s |
-| Audio generation | 10 - 20 min | 1200s |
-| Video generation | 15 - 45 min | 2700s |
-
-**Polling intervals:** When checking status manually, poll every 15-30 seconds to avoid excessive API calls.
-
-## Chat Configuration
-
-Configure a notebook's chat behavior — persona, mode, and response length. This maps to the "Configure Chat" panel in the NotebookLM UI (the settings icon next to Chat/Studio tabs).
-
-**Important:** Chat configuration is **per-notebook**, not global. Each notebook can have its own persona and settings.
-
-```bash
-# Set a predefined mode
-notebooklm configure --mode learning-guide          # Educational focus
-notebooklm configure --mode detailed                 # Verbose, comprehensive
-notebooklm configure --mode concise                  # Brief, to-the-point
-notebooklm configure --mode default                  # Reset to default behavior
-
-# Set a custom persona (up to 10,000 chars)
-notebooklm configure --persona "You are a research analyst. Always cite sources by name."
-
-# Set response length
-notebooklm configure --response-length longer        # More detailed responses
-notebooklm configure --response-length shorter        # More concise responses
-notebooklm configure --response-length default        # Standard length
-
-# Combine options
-notebooklm configure --persona "Act as a PhD advisor" --response-length longer
-
-# Target a specific notebook (required in parallel workflows)
-notebooklm configure --persona "..." -n <notebook_id>
-```
-
-**Modes vs. Persona:**
-- `--mode` selects a predefined behavior profile (default, learning-guide, concise, detailed)
-- `--persona` sets a custom system prompt — this is the "Custom" tab in the UI
-- When `--persona` is set, it overrides `--mode`
-
-**Use cases:**
-- Research notebooks: set a persona that enforces citation discipline and gap identification
-- Learning notebooks: use `--mode learning-guide` for educational responses
-- Quick lookups: use `--mode concise` or `--response-length shorter`
-
-## Language Configuration
-
-Language setting controls the output language for generated artifacts (audio, video, etc.).
-
-**Important:** Language is a **GLOBAL** setting that affects all notebooks in your account.
-
-```bash
-# List all 80+ supported languages with native names
-notebooklm language list
-
-# Show current language setting
-notebooklm language get
-
-# Set language for artifact generation
-notebooklm language set zh_Hans  # Simplified Chinese
-notebooklm language set ja       # Japanese
-notebooklm language set en       # English (default)
-```
-
-**Common language codes:**
-| Code | Language |
-|------|----------|
-| `en` | English |
-| `zh_Hans` | 中文（简体） - Simplified Chinese |
-| `zh_Hant` | 中文（繁體） - Traditional Chinese |
-| `ja` | 日本語 - Japanese |
-| `ko` | 한국어 - Korean |
-| `es` | Español - Spanish |
-| `fr` | Français - French |
-| `de` | Deutsch - German |
-| `pt_BR` | Português (Brasil) |
-
-**Override per command:** Use `--language` flag on generate commands:
-```bash
-notebooklm generate audio --language ja   # Japanese podcast
-notebooklm generate video --language zh_Hans  # Chinese video
-```
-
-**Offline mode:** Use `--local` flag to skip server sync:
-```bash
-notebooklm language set zh_Hans --local  # Save locally only
-notebooklm language get --local  # Read local config only
-```
-
-## Troubleshooting
-
-```bash
-notebooklm --help              # Main commands
-notebooklm auth check          # Diagnose auth issues
-notebooklm auth check --test   # Full auth validation with network test
-notebooklm notebook --help     # Notebook management
-notebooklm source --help       # Source management
-notebooklm research --help     # Research status/wait
-notebooklm generate --help     # Content generation
-notebooklm artifact --help     # Artifact management
-notebooklm download --help     # Download content
-notebooklm language --help     # Language settings
-```
-
-**Diagnose auth:** `notebooklm auth check` - shows cookie domains, storage path, validation status
-**Re-authenticate:** `notebooklm login`
-**Check version:** `notebooklm --version`
-**Refresh a CLI-managed install:** `notebooklm skill install`
+- `history --json` returns at most 50 turns by default, with no warning, and only for the most recent conversation. Pass `--limit N` for longer ones.
+- `ask --json` implies `--yes`, so `ask --new --json` deletes the server-side conversation without prompting.
+- `source fulltext` can contain `https://lh3.googleusercontent.com/notebooklm/<token>` image links whose token changes on every fetch. Mask it before comparing hashes.
+- `source add <path>` refuses a path under `/tmp` on macOS because `/tmp` is a symlink. Use `/private/tmp/...` or `--follow-symlinks`.
+- `note save --content -` writes a literal `-` as the note body and exits 0. `note create --content -` reads stdin correctly. Read every note back after writing it.

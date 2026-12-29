@@ -1,59 +1,497 @@
 {
-  "version": "1.1",
-  "generated": "2026-07-13T00:00:00+00:00",
-  "root": "open-source-research-agent2",
-  "zone_mapping": [
-    {
-      "prefix": "research-agent2",
-      "zone": "pipeline"
-    },
-    {
-      "prefix": "notebooklm",
-      "zone": "pipeline"
-    },
-    {
-      "prefix": "observer",
-      "zone": "observability"
-    },
-    {
-      "prefix": "quality-gates",
-      "zone": "observability"
-    },
-    {
-      "prefix": "_design",
-      "zone": "_design"
-    }
-  ],
-  "stats": {
-    "files": 6,
-    "total_lines": 1278,
-    "internal_edges": 0
+ "version": "2.0",
+ "generated": "2026-12-29",
+ "root": "research-agent2",
+ "stats": {
+  "files": 49,
+  "total_lines": 24148
+ },
+ "files": {
+  "engine/corpus_diff.py": {
+   "lines": 153,
+   "imports": [
+    "evidence_corpus",
+    "evidence_io",
+    "evidence_text"
+   ]
   },
-  "modules": {
-    "observer/witness.py": {
-      "loc": 327,
-      "zone": "observability"
-    },
-    "observer/hooks/witness-gate.py": {
-      "loc": 183,
-      "zone": "observability"
-    },
-    "observer/hooks/witness-reinject.py": {
-      "loc": 125,
-      "zone": "observability"
-    },
-    "observer/hooks/completeness-gate.py": {
-      "loc": 189,
-      "zone": "observability"
-    },
-    "quality-gates/source-audit.py": {
-      "loc": 351,
-      "zone": "observability"
-    },
-    "quality-gates/persona-guard.py": {
-      "loc": 103,
-      "zone": "observability"
-    }
+  "engine/evidence.py": {
+   "lines": 99,
+   "imports": [
+    "evidence_claims",
+    "evidence_corpus",
+    "evidence_corpus_cli",
+    "evidence_flow_cli",
+    "evidence_gate",
+    "evidence_io",
+    "evidence_phase_cli",
+    "evidence_render",
+    "evidence_report"
+   ]
   },
-  "notes": "stdlib-only; no internal import edges; coupling via shared JSON state (witness-state, gotchas.json, critical-core.json)."
+  "engine/evidence_alarm.py": {
+   "lines": 193,
+   "imports": [
+    "evidence_flow_state",
+    "evidence_store"
+   ]
+  },
+  "engine/evidence_brief.py": {
+   "lines": 702,
+   "imports": [
+    "evidence_corpus",
+    "evidence_flow",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_use",
+    "evidence_worker_brief"
+   ]
+  },
+  "engine/evidence_claims.py": {
+   "lines": 949,
+   "imports": [
+    "evidence_corpus",
+    "evidence_draft",
+    "evidence_flow_state",
+    "evidence_gate",
+    "evidence_io",
+    "evidence_prepare",
+    "evidence_reconcile",
+    "evidence_schema",
+    "evidence_store",
+    "witness_state"
+   ]
+  },
+  "engine/evidence_corpus.py": {
+   "lines": 389,
+   "imports": [
+    "evidence_io",
+    "evidence_text"
+   ]
+  },
+  "engine/evidence_corpus_cli.py": {
+   "lines": 380,
+   "imports": [
+    "evidence_corpus",
+    "evidence_flow_state",
+    "evidence_gate",
+    "evidence_io",
+    "evidence_store",
+    "evidence_text",
+    "nblm"
+   ]
+  },
+  "engine/evidence_draft.py": {
+   "lines": 516,
+   "imports": [
+    "evidence_corpus",
+    "evidence_io",
+    "evidence_lint",
+    "evidence_store",
+    "evidence_text"
+   ]
+  },
+  "engine/evidence_escalation.py": {
+   "lines": 841,
+   "imports": [
+    "evidence_alarm",
+    "evidence_flow",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_next",
+    "evidence_schema",
+    "evidence_stall",
+    "evidence_store",
+    "evidence_territory",
+    "evidence_transcript",
+    "evidence_use",
+    "evidence_verdict"
+   ]
+  },
+  "engine/evidence_flow.py": {
+   "lines": 1663,
+   "imports": [
+    "evidence_corpus",
+    "evidence_draft",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_sample",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_territory",
+    "evidence_text",
+    "evidence_transcript",
+    "evidence_use"
+   ]
+  },
+  "engine/evidence_flow_cli.py": {
+   "lines": 883,
+   "imports": [
+    "evidence_brief",
+    "evidence_claims",
+    "evidence_corpus",
+    "evidence_draft",
+    "evidence_flow",
+    "evidence_flow_state",
+    "evidence_gate",
+    "evidence_io",
+    "evidence_next",
+    "evidence_prepare",
+    "evidence_recheck",
+    "evidence_reconcile",
+    "evidence_store",
+    "evidence_transcript",
+    "evidence_verdict",
+    "evidence_worker",
+    "witness_state"
+   ]
+  },
+  "engine/evidence_flow_state.py": {
+   "lines": 775,
+   "imports": [
+    "evidence_io",
+    "evidence_schema",
+    "evidence_text"
+   ]
+  },
+  "engine/evidence_gate.py": {
+   "lines": 155,
+   "imports": [
+    "evidence_corpus",
+    "evidence_escalation",
+    "evidence_flow",
+    "evidence_io",
+    "evidence_store",
+    "witness_state"
+   ]
+  },
+  "engine/evidence_io.py": {
+   "lines": 289,
+   "imports": []
+  },
+  "engine/evidence_lint.py": {
+   "lines": 302,
+   "imports": [
+    "evidence_corpus",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_text"
+   ]
+  },
+  "engine/evidence_next.py": {
+   "lines": 808,
+   "imports": [
+    "evidence_flow",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_territory",
+    "evidence_transcript",
+    "evidence_use",
+    "evidence_verdict",
+    "witness_state"
+   ]
+  },
+  "engine/evidence_phase_cli.py": {
+   "lines": 445,
+   "imports": [
+    "evidence_brief",
+    "evidence_claims",
+    "evidence_corpus",
+    "evidence_escalation",
+    "evidence_flow",
+    "evidence_flow_cli",
+    "evidence_flow_state",
+    "evidence_gate",
+    "evidence_io",
+    "evidence_recheck",
+    "evidence_stall",
+    "evidence_store",
+    "evidence_territory"
+   ]
+  },
+  "engine/evidence_prepare.py": {
+   "lines": 413,
+   "imports": [
+    "evidence_corpus",
+    "evidence_io",
+    "evidence_lint",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_text"
+   ]
+  },
+  "engine/evidence_recheck.py": {
+   "lines": 276,
+   "imports": [
+    "evidence_corpus",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_prepare",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_text",
+    "witness_state"
+   ]
+  },
+  "engine/evidence_reconcile.py": {
+   "lines": 337,
+   "imports": [
+    "evidence_corpus",
+    "evidence_draft",
+    "evidence_escalation",
+    "evidence_flow",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_store",
+    "nblm"
+   ]
+  },
+  "engine/evidence_render.py": {
+   "lines": 542,
+   "imports": [
+    "evidence_corpus",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_report",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_text"
+   ]
+  },
+  "engine/evidence_report.py": {
+   "lines": 733,
+   "imports": [
+    "evidence_corpus",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_use"
+   ]
+  },
+  "engine/evidence_sample.py": {
+   "lines": 94,
+   "imports": [
+    "evidence_flow_state",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_use"
+   ]
+  },
+  "engine/evidence_schema.py": {
+   "lines": 359,
+   "imports": [
+    "evidence_io",
+    "evidence_text"
+   ]
+  },
+  "engine/evidence_stall.py": {
+   "lines": 213,
+   "imports": [
+    "evidence_flow",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_schema",
+    "evidence_store"
+   ]
+  },
+  "engine/evidence_store.py": {
+   "lines": 1355,
+   "imports": [
+    "evidence_corpus",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_lint",
+    "evidence_schema"
+   ]
+  },
+  "engine/evidence_territory.py": {
+   "lines": 529,
+   "imports": [
+    "evidence_corpus",
+    "evidence_flow",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_prepare",
+    "evidence_schema",
+    "evidence_store"
+   ]
+  },
+  "engine/evidence_text.py": {
+   "lines": 771,
+   "imports": []
+  },
+  "engine/evidence_transcript.py": {
+   "lines": 735,
+   "imports": [
+    "evidence_flow_state",
+    "evidence_io"
+   ]
+  },
+  "engine/evidence_use.py": {
+   "lines": 166,
+   "imports": [
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_schema",
+    "evidence_store"
+   ]
+  },
+  "engine/evidence_verdict.py": {
+   "lines": 890,
+   "imports": [
+    "evidence_alarm",
+    "evidence_corpus",
+    "evidence_escalation",
+    "evidence_flow",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_prepare",
+    "evidence_schema",
+    "evidence_stall",
+    "evidence_store",
+    "evidence_territory",
+    "evidence_text",
+    "evidence_transcript",
+    "evidence_use",
+    "evidence_worker",
+    "witness_state"
+   ]
+  },
+  "engine/evidence_worker.py": {
+   "lines": 1554,
+   "imports": [
+    "evidence_alarm",
+    "evidence_claims",
+    "evidence_corpus",
+    "evidence_escalation",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_lint",
+    "evidence_next",
+    "evidence_prepare",
+    "evidence_schema",
+    "evidence_store",
+    "evidence_territory",
+    "evidence_transcript",
+    "witness_state"
+   ]
+  },
+  "engine/evidence_worker_brief.py": {
+   "lines": 1048,
+   "imports": [
+    "evidence_brief",
+    "evidence_corpus",
+    "evidence_draft",
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_lint",
+    "evidence_schema",
+    "evidence_store"
+   ]
+  },
+  "engine/gate_policy.py": {
+   "lines": 703,
+   "imports": [
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_store",
+    "nblm_detect",
+    "witness_state"
+   ]
+  },
+  "engine/nblm.py": {
+   "lines": 160,
+   "imports": [
+    "evidence_io"
+   ]
+  },
+  "engine/nblm_detect.py": {
+   "lines": 903,
+   "imports": []
+  },
+  "engine/retroactive-audit.py": {
+   "lines": 116,
+   "imports": []
+  },
+  "engine/source-audit.py": {
+   "lines": 598,
+   "imports": []
+  },
+  "engine/witness.py": {
+   "lines": 373,
+   "imports": [
+    "evidence_flow_state",
+    "evidence_io",
+    "evidence_store",
+    "witness_state"
+   ]
+  },
+  "engine/witness_state.py": {
+   "lines": 364,
+   "imports": [
+    "evidence_io"
+   ]
+  },
+  "hooks/completeness-gate.py": {
+   "lines": 54,
+   "imports": [
+    "gate_policy"
+   ]
+  },
+  "hooks/persona-guard.py": {
+   "lines": 103,
+   "imports": []
+  },
+  "hooks/research-import-guard.py": {
+   "lines": 167,
+   "imports": []
+  },
+  "hooks/research-persona-observer.py": {
+   "lines": 187,
+   "imports": []
+  },
+  "hooks/research-qa-gate.py": {
+   "lines": 396,
+   "imports": [
+    "nblm_detect"
+   ]
+  },
+  "hooks/research-verdict-recorder.py": {
+   "lines": 159,
+   "imports": [
+    "evidence_flow_state",
+    "evidence_gate",
+    "evidence_io",
+    "evidence_next",
+    "evidence_transcript",
+    "evidence_verdict",
+    "evidence_worker",
+    "witness_state"
+   ]
+  },
+  "hooks/witness-gate.py": {
+   "lines": 62,
+   "imports": [
+    "gate_policy",
+    "witness_state"
+   ]
+  },
+  "hooks/witness-reinject.py": {
+   "lines": 42,
+   "imports": [
+    "gate_policy"
+   ]
+  },
+  "tests/test_hooks.py": {
+   "lines": 204,
+   "imports": []
+  }
+ }
 }

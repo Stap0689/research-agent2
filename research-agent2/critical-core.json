@@ -1,141 +1,163 @@
 {
-  "version": "1.0",
-  "description": "The non-negotiable core of the research-agent methodology. Single source of truth. Consumed three ways: inlined in the stub (entry), re-injected by witness-reinject.py after every notebooklm ask (during), and used as the witness rubric (after). Editing a rule here changes all three. Rules are the disciplines that, when skipped, silently compromise a research corpus.",
+  "version": "2.0",
+  "description": "The non-negotiable core of the research-agent methodology. Single source of truth. Re-injected for schema-1 sessions by witness-reinject.py, and mapped here to what enforces each rule (`enforced_by`). On a schema-2 notebook (an evidence registry exists) witnesses grade registry items at the point of use, not this list; since plan 0006 the session is a dispatcher that runs what `evidence.py flow next` prints, and the judging rules (bidirectional-eval, fan-out, no-fabrication's claim drafting, remediation) are carried out by fresh-context worker subagents (ASK, DISPOSE, REMEDIATE) whose output the recorder applies as data. A rule whose enforced_by starts with 'none' rests on the dispatcher's discipline (reference/OBSERVER-PROTOCOL.md section 10); the dispatcher's own typed judgments are counted on the record, never blocked.",
   "config": {
     "min_tier_1_3": 15,
     "max_asks_without_witness": 8,
-    "witness_required_at": "every phase boundary AND whenever asks_since_last_witness reaches max_asks_without_witness",
+    "witness_required_at": "schema 2 (plan 0003 D1, verification at the point of use): one calibration sample per closed round (manifest build --round N, non-blocking; --full judges the rest), a FINDING manifest for every finding (manifest build --finding F<n>), every remediation and tiebreak, every phase exit (the judging exit scopes the territory's unlocked backing) and the CRITIC. Schema 1: every phase boundary and whenever asks_since_witness reaches max_asks_without_witness.",
     "no_minimum": "There is NO minimum question count and no target. Minimums (DA-minimum rounds, the 5-round ladder, phase-transition criteria) are floors, never goals. The only end-state is demonstrated mastery of the corpus. Never converge early to hit a soft deadline; a user check-in is pause-and-report, not a signal to wrap up.",
-    "saturation_bar": ["distinct axis", "multi-source", "taxonomy/conclusion-changing"],
+    "saturation_bar": [
+      "distinct axis",
+      "multi-source",
+      "taxonomy/conclusion-changing"
+    ],
     "cadence_checkpoint_is_not_saturation": "Pausing at the max_asks witness cadence is NOT the same as reaching saturation. Never conflate a protocol checkpoint with 'done'.",
-    "termination_requires": "An adversarial completeness critic must certify saturation (zero remaining veins that clear the saturation_bar) AND spec-coverage of every deliverable part, recorded via `witness.py completeness --result CLEAN`, before the findings deliverable may be written."
+    "termination_requires": "A CLEAN CRITIC witness verdict ingested by the SubagentStop recorder (manifest build --critic: every phase closed, nothing open, every item at the point of use locked: findings, their supports and againsts, territory backing, their premises), or the user's recorded close-terminal or terminate decision (terminate is an option of TERMINATE, STEER and BUDGET_ALARM cards), before the findings deliverable may be written. completeness-gate.py enforces it; there is no override. A dead end is never a reason to end: it raises a STEER card whose accept-correction applies the fix and continues (plan 0004). Spend thresholds are BUDGET_ALARM prompts and never end a run."
   },
   "rules": [
     {
       "id": "methodology-loaded",
       "phase": "0",
       "severity": "blocker",
-      "text": "The full methodology (methodology/SKILL.md + the appendices it references) must be actually read this session, not skimmed from the stub. The stub summary is NOT a substitute.",
-      "verify": "Confirm the session read the full SKILL.md and relevant appendices before Phase 1. The witness-gate blocks all Q&A until `witness.py loaded` is recorded."
+      "text": "Plan 0006: the dispatcher reads the QUESTION methodology this session (methodology/SKILL.md Phase 0 and Phase 3, methodology/QUESTION-FRAMEWORKS.md), because authoring the next question is the one judgment left to it. The JUDGING methodology (the five checks, the quote-is-the-find rule and the lint names, the grades and kind rules, the dispositions and the absence rule, re-read the whole item) is delivered to the ASK, DISPOSE and REMEDIATE workers inside their frozen briefs, where the recorder proves every page was read. The one-page SKILL.md is the dispatcher's whole instruction; reference/OBSERVER-PROTOCOL.md is reference.",
+      "verify": "methodology_loaded true in witness-state (`witness.py loaded`) before the first ask; every worker job carries its proof of read.",
+      "enforced_by": "`evidence.py flow next` prints `witness.py loaded` as the first command while the witness state records methodology_loaded false (row L); the slices reach the workers by proof of read on every worker run (a worker that did not read every brief page is a REFUSED job that applies nothing). schema 1: witness-gate denies asks until `witness.py loaded`."
     },
     {
       "id": "scope-recorded",
       "phase": "0",
       "severity": "blocker",
       "text": "A one-sentence central research question and an output mode are recorded BEFORE any NotebookLM work.",
-      "verify": "central_question and output_mode present in witness-state / notebook-index."
+      "verify": "central_question and output_mode present in witness-state / notebook-index.",
+      "enforced_by": "research-qa-gate: central_question + output_mode in notebook-index.json before any ask, `evidence.py ask` included."
     },
     {
       "id": "persona-set",
       "phase": "1",
       "severity": "blocker",
       "text": "The research-corpus-analyst persona is configured on the notebook (configure --persona) BEFORE any Q&A. Never run configure without --persona (it silently resets to DEFAULT and poisons every answer).",
-      "verify": "persona_set true. No configure --mode/--response-length without --persona in the transcript."
+      "verify": "persona_set true. No configure --mode/--response-length without --persona in the transcript.",
+      "enforced_by": "research-qa-gate: persona_set in notebook-index.json (research-persona-observer sets it) before any ask; witness-gate denies `configure` once the registry exists, so the persona is set before `evidence.py init`."
     },
     {
       "id": "corpus-gate",
       "phase": "2",
       "severity": "blocker",
       "text": "Source audit ran, hard-rejects deleted, and at least 15 RECOGNIZED Tier 1-3 sources are present before Q&A begins. Unclassified/unknown-domain sources do NOT count. For evaluation tasks, the subject document does not count.",
-      "verify": "source_audit.completed true, hard_rejects_deleted == hard_rejects_found, effective_tier_1_3 >= 15."
+      "verify": "source_audit.completed true, hard_rejects_deleted == hard_rejects_found, effective_tier_1_3 >= 15.",
+      "enforced_by": "research-qa-gate: source_audit.completed and effective_tier_1_3 >= 15 in notebook-index.json before any ask."
     },
     {
       "id": "no-context-in-exploration",
       "phase": "3A",
       "severity": "major",
       "text": "Phase 3A (exploratory) questions carry NO application/architecture/project framing. Explore the technology on its own terms first. Domain framing only begins in 3B.",
-      "verify": "3A questions in the transcript contain no project/architecture references."
+      "verify": "3A questions in the transcript contain no project/architecture references.",
+      "enforced_by": "none."
     },
     {
       "id": "bidirectional-eval",
       "phase": "3",
       "severity": "major",
       "text": "After EVERY NotebookLM response, before the next question: run the 5 checks (sufficiency, source-grounding, thin-spot, contradiction, phase-fit). The next question addresses a failed check, not the next item on a mental list.",
-      "verify": "Question progression shows responsiveness to prior answers, not a pre-scripted list. Checkpoints record which checks were run."
+      "verify": "Question progression shows responsiveness to prior answers, not a pre-scripted list. Checkpoints record which checks were run.",
+      "enforced_by": "plan 0006: the five checks are run by the ASK worker (`manifest build --ask-job A<n>`, which `flow next` prints for every ask with no eval, row 8) in a fresh context over the whole answer with every cited passage located beside it; its eval, misreadings and thin-spot leads are applied by the recorder with `by=worker J<n>`; no field has a length cap (plan 0006 J). `round close` refuses while an ask has no eval, and the round's sample witness reads each eval (FAIL ONE-DIRECTIONAL / VAGUE / LEAD-UNDISPOSED). That the next question answers a failed check rests on the dispatcher, which writes it from the eval fields and thin spots `flow next` prints (row 10), never from the answer."
     },
     {
       "id": "save-every-note",
       "phase": "3",
       "severity": "major",
-      "text": "Every Q&A is saved with --save-as-note. Terminal output is not the evidence trail; the notes are.",
-      "verify": "notebooklm ask calls include --save-as-note; note count roughly matches question count."
+      "text": "Every ask goes through `evidence.py ask`, which stores the raw answer and its references (the citation list `claim draft` works from) and prints the grounding health of that list. Terminal output is not the evidence trail; the registry and the stored answers are. (Schema 1: every Q&A is saved with --save-as-note.)",
+      "verify": "Every registered ask has a raw answer under asks/ and a references list on its record; reconcile-history reports no UNRECORDED_ASK.",
+      "enforced_by": "witness-gate: on schema 2 only `evidence.py ask` passes, and it stores the raw answer under asks/ and the references on the ask record; reconcile-history raises UNRECORDED_ASK for a server turn the registry lacks (and for a registered ask with no server turn)."
     },
     {
       "id": "falsification",
       "phase": "3B",
       "severity": "blocker",
       "text": "Alexander's Question is applied to the central claim: state explicitly what evidence would DISPROVE it, and confirm that evidence is absent from the corpus. A finding that was never subjected to disconfirmation is not a finding.",
-      "verify": "A falsification probe exists for the central claim, with the disproving-evidence condition named and checked."
+      "verify": "A falsification probe exists for the central claim, with the disproving-evidence condition named and checked.",
+      "enforced_by": "partly (plan 0005 B8): `phase exit-request --phase 3B` refuses a judging exit while phase 3B holds no ask tagged `evidence.py ask --probe falsification`; the tag is in the ask's hash and printed on its card, so the round's sample witness judges the probe. A run that skips 3B is not checked, and whether the question names what would disprove the central claim rests on the actor and that witness."
     },
     {
       "id": "competing-hypotheses",
       "phase": "3",
       "severity": "major",
       "text": "Generate and test competing hypotheses (ACH / devil's advocate) before committing to the lead conclusion. Do not accept the first plausible answer without evaluating alternatives.",
-      "verify": "At least the primary conclusion has documented alternatives that were considered and why they were rejected."
+      "verify": "At least the primary conclusion has documented alternatives that were considered and why they were rejected.",
+      "enforced_by": "none (findings carry `against`; nothing requires an alternative)."
     },
     {
       "id": "no-single-source-anchor",
       "phase": "4",
       "severity": "blocker",
       "text": "No conclusion is anchored to a single source regardless of tier. Cross-source triangulation is required for every major claim.",
-      "verify": "Each major claim in the findings cites >= 2 independent sources; single-source claims are flagged as such."
+      "verify": "Each major claim in the findings cites >= 2 independent sources; single-source claims are flagged as such.",
+      "enforced_by": "registry: a finding's tier is computed from the independence groups of its SUPPORTED supports (T1 needs 2); witnesses FAIL TIER-OVERCLAIM / INDEPENDENCE-WRONG."
     },
     {
       "id": "gaps-surfaced",
       "phase": "5",
       "severity": "major",
       "text": "The findings document includes an honest intelligence-gaps section. Omitting gaps because they are uncomfortable is a disqualifying failure.",
-      "verify": "Intelligence-gaps section present and substantive, not boilerplate."
+      "verify": "Intelligence-gaps section present and substantive, not boilerplate.",
+      "enforced_by": "none."
     },
     {
       "id": "no-fabrication",
       "phase": "5",
       "severity": "blocker",
       "text": "Every factual claim in the findings traces to a specific corpus source. Findings (what sources state) and inference (what the analyst concludes) are labeled distinctly. Nothing is filled in from general knowledge.",
-      "verify": "Claims are citation-traced; findings vs inference are visually distinguished; no uncited assertions of fact."
+      "verify": "Claims are citation-traced; findings vs inference are visually distinguished; no uncited assertions of fact.",
+      "enforced_by": "plan 0006: claims are drafted, corrected and graded by the ASK worker from the answer and the located passages (the draft runs inside `manifest build --ask-job`, frozen in the manifest), imported by the recorder through `prepare_claim` and the lint with no override (a `lint_accept` row is rejected; ABSENCE claims come only from the DISPOSE worker's BOUNDARY path with its absence record); a FAILed item is re-read whole by the REMEDIATE worker (`manifest build --remediate-job`, row 4) before `--remediate` judges the fix. registry: every claim is a located span with a tool-extracted quote at import, ABSENT/FABRICATED need a full-corpus absence record; the import lint (plan 0003 C2) refuses a quantifier or count the source does not carry near the span, a span covering under 30% of the text's content words, extracted quotes carrying under 60% of them (quote-coverage, plan 0004 B1: the quote is the find), an inference sharing no word with its premises, and an absence note with no logged full-corpus search, unless the actor overrides the check by name (recorded on the claim, in its hash, shown to the witness); a FINDING witness judges each finding with its supports, againsts and premises (FAIL FALSE-PRESENT / SPAN-NOT-SUPPORTING / MISATTRIBUTED / OVERSTATED); the CRITIC needs that point of use locked; `verify-doc` refuses a deliverable quote that is not a registered quote of a locked claim, any F<n> token (or an unlocked finding's text) that is not a locked finding, and an Accountability Record that is missing or differs from what `report` computes (the computed block itself is exempt from the finding-citation scan, plan 0004 A5); a FAILed finding is corrected by `finding edit` / `finding retire --successor`, never cited."
     },
     {
       "id": "linchpin-triangulation",
       "phase": "3",
       "severity": "blocker",
       "text": "Any single-source finding that is load-bearing (would change the conclusion or the taxonomy) must be triangulated with additional sources OR explicitly confidence-capped DURING Phase 3 — not deferred to a Phase 4/5 flag. A load-bearing conclusion resting on one source that was never chased is a deviation.",
-      "verify": "For each load-bearing finding: either >=2 independent sources, or an in-phase triangulation attempt plus an explicit confidence cap. Deferring to a phase-5 note does not satisfy this."
+      "verify": "For each load-bearing finding: either >=2 independent sources, or an in-phase triangulation attempt plus an explicit confidence cap. Deferring to a phase-5 note does not satisfy this.",
+      "enforced_by": "registry: a load-bearing item locks only after 2 independent PASSes; T2-CEILING caps a single-group finding; witnesses FAIL LOAD-BEARING-UNFLAGGED."
     },
     {
       "id": "fan-out",
       "phase": "3",
       "severity": "major",
       "text": "Every response that surfaces a thin-spot, a new entity, an unexplored sub-topic, or a single-source linchpin must spawn follow-up questions. Do not run a pre-scripted list; fan out from what each answer reveals. A surfaced-but-unfollowed lead is a logged deviation.",
-      "verify": "Question progression shows follow-ups traceable to prior answers' thin-spots, not a fixed list. No obvious surfaced lead left unchased without a recorded reason."
+      "verify": "Question progression shows follow-ups traceable to prior answers' thin-spots, not a fixed list. No obvious surfaced lead left unchased without a recorded reason.",
+      "enforced_by": "plan 0006: every gap an answer reveals becomes a lead through the ASK worker's `thin_spots.new` (applied with the ask's round), and every lead of a round gets its disposition from the DISPOSE worker (`manifest build --dispose-job`, which `flow next` prints when the round is closing or at its cap, row 11; an absence reason must cite a logged full-corpus `search`). `round close` refuses while a lead is undisposed or a carried DEFERRED lead still holds the disposition it arrived with (a DEFERRED the round writes to a later round is its disposition and the receiving round carries it again, plan 0006 F1; chasing a witnessed DEFERRED lead needs no --unlock: the unlock is recorded as deferred-chased and the CHASED disposition is witnessed again, plan 0004 B5), and while an ask has no eval; `flow next` carries DEFERRED and closed-round OPEN leads into the next round (`round open --carry`); witnesses FAIL LEAD-UNDISPOSED / DISPOSITION-UNSUPPORTED."
     },
     {
       "id": "phase-exit-depth",
       "phase": "3",
       "severity": "major",
-      "text": "A phase may not be exited on floor depth. At each phase boundary the witness runs a territory-coverage audit: it probes the corpus for the FULL set of distinct high-value threads the phase's question implies, then measures how many the actor actually explored. Sampling a few threads and moving on while the corpus supports many more is under-exploration and reopens the phase. Compliance (did the required steps run) is NOT depth; a phase minimum is a floor, never a reason to advance.",
-      "verify": "Witness territory-audit shows the actor explored the phase's corpus-supported threads, not a sample. under_explored=false in the phase witness verdict. Hitting the phase minimum is not evidence of coverage."
+      "text": "A phase may not be exited on floor depth. Its exit witness maps the FULL set of distinct threads the corpus supports for the phase, then later exit witnesses judge them. Sampling a few threads while the corpus supports many more is under-exploration and keeps the phase open. Compliance (did the required steps run) is NOT depth; a phase minimum is a floor, never a reason to advance.",
+      "verify": "`evidence.py phase status` shows the phase closed by a clean exit over a frozen territory, or by the user's recorded decision with named gaps.",
+      "enforced_by": "exit witnesses: the first maps the phase territory from the corpus (frozen as v1, every thread OPEN) and never closes the phase; `phase exit-request` refuses while a thread is OPEN or unbacked (COVERED needs claims, BOUNDARY a BOUNDARY lead); later exit witnesses judge the backed threads, with the threads' unlocked backing (from any phase) in their scope; a locating addition fails the exit; 2 consecutive exit FAILs raise EXIT_STALL (the shards of one exit build are one attempt, plan 0005). The Accountability Record prints every exit attempt per phase (plan 0005 A6: `- exit P attempt n (mapping|judging): V14 refused (proof of read: ...); V16 PASS, closed; single judge after 2 attempts`), so a phase closed by one lenient judge after refused or FAILed attempts is visible on the deliverable. Whether the backing claims really cover a thread rests on the judge; judges disagree on thread coverage often enough to decide a closure (G2, G3)."
     },
     {
       "id": "spec-coverage",
       "phase": "termination",
       "severity": "blocker",
       "text": "Decompose the central question / deliverable into its required parts and verify EACH part is saturated before termination. A compound question ('how is X detected AND what competency taxonomy does that imply') can be half-answered while looking exhaustive. Do not certify done on the strength of one part.",
-      "verify": "The deliverable spec is decomposed into named parts; each has evidence of independent saturation. No part carried by keyword-adjacency to another."
+      "verify": "The deliverable spec is decomposed into named parts; each has evidence of independent saturation. No part carried by keyword-adjacency to another.",
+      "enforced_by": "none in full: the CRITIC lists the parts it checked, but its brief does not carry the central question."
     },
     {
       "id": "exhaustion",
       "phase": "termination",
       "severity": "blocker",
-      "text": "Termination requires an adversarial completeness critic to certify saturation: zero remaining veins that clear the saturation_bar (distinct axis / multi-source / taxonomy- or conclusion-changing). There is no minimum and no count target; the only end-state is demonstrated mastery. Pausing at the witness cadence is NOT saturation. The completeness pass is hybrid: a cold subagent audits spec-coverage and open leads from the record; the actor runs the deep vein critique with full context. CRITICAL: the FINAL certifying pass must be a FRESH INDEPENDENT critic with no session context (the actor's self-view and the in-loop critic both share the session's blind spots and will declare CLEAN too early). Record the clean pass via `witness.py completeness --result CLEAN` before writing the deliverable.",
-      "verify": "A completeness_certified=true record exists in witness-state, backed by a FINAL pass from a fresh independent critic (not the actor's self-assessment) that returned zero bar-clearing veins and confirmed every deliverable part saturated. Self-declared termination, or certification by the same context that did the research, is a FAIL."
+      "text": "Termination requires a fresh CRITIC witness to certify saturation: zero remaining veins that clear the saturation_bar (distinct axis / multi-source / taxonomy- or conclusion-changing). There is no minimum and no count target; the only end-state is demonstrated mastery. Pausing at a witness boundary is NOT saturation. The CRITIC is a brand-new subagent spawned with the printed prompt; its verdict reaches the registry only through the recorder.",
+      "verify": "`evidence.py flow status` shows completeness certified (a standing CRITIC certificate) or terminated by a recorded close-terminal or terminate decision. Self-declared termination is a FAIL.",
+      "enforced_by": "CRITIC witness through the SubagentStop recorder sets the certificate; `manifest build --critic` refuses until every phase is closed, nothing is open and every item at the point of use is locked with no unanswered premise_moved flag (unwitnessed exploration items are listed in the brief, not refused); the certificate is voided by any later edit, unlock or reopened phase (`evidence.py phase reopen --phase P --reason R`, plan 0005 A7: the actor's recorded verb that puts a CLOSED phase back to OPEN, keeps its exit verdicts and territory, and prints on the record); completeness-gate denies the findings write until it stands or a close-terminal / terminate decision is recorded; a standing certificate or a terminated flow ends the machine-wide gate for that notebook. Plan 0004: a refusal the procedure cannot clear raises STEER (accept-correction validated against the tool's own dead-end predicate, recorded with the user's verbatim answer, printed on the Accountability Record), and BUDGET_ALARM thresholds prompt and never refuse, so neither a dead end nor spend forces a TERMINATE."
     },
     {
       "id": "conclusion-dependencies",
       "phase": "termination",
       "severity": "blocker",
       "text": "Before certifying, adversarially attack the surviving conclusion's OWN load-bearing dependencies. Whatever the conclusion leans on (a fallback, a backstop, a mitigating assumption, an 'except in bounded form' escape hatch) must be tested against the corpus: does that dependency actually hold? Every steelman or piece of evidence must be tested in BOTH directions — using a source only to support a side while ignoring that it undercuts your own conclusion (one-directional evidence use) is a deviation. A conclusion that survives only because its own backstop was never interrogated is not saturated.",
-      "verify": "The surviving conclusion's dependencies are explicitly stress-tested against the corpus; no evidence is cited one-directionally; any dependency the corpus contradicts is surfaced and the conclusion revised or caveated accordingly."
+      "verify": "The surviving conclusion's dependencies are explicitly stress-tested against the corpus; no evidence is cited one-directionally; any dependency the corpus contradicts is surfaced and the conclusion revised or caveated accordingly.",
+      "enforced_by": "none in full: witnesses FAIL ONE-DIRECTIONAL on items, but the CRITIC brief has no dependency-attack instruction."
     }
   ]
 }

@@ -144,6 +144,46 @@ See the ⛔ IMPORT DEDUP GUARD section in SKILL.md for the full protocol.
 - Session context is lost if the connection drops — notes are permanent
 - If a note save fails, retry the question immediately before continuing
 
+### ⛔ `note save --content -` SILENTLY DESTROYS THE NOTE BODY
+
+**Measured and reproduced.** The two subcommands are asymmetric:
+
+| Command | `--content -` behaviour |
+|---------|------------------------|
+| `notebooklm note create --content -` | **reads stdin correctly** |
+| `notebooklm note save --content -` | **writes a literal `-`** as the entire body, **exit code 0, no warning** |
+
+`note save --help` declares `--content` as a plain `TEXT` option. It has no stdin
+handling, so `cat file \| notebooklm note save <id> --content -` destroys the
+note and reports success.
+
+**How this caused real damage:** a session used it to upgrade an in-corpus
+ERRATA registry from 14 defects to 19, reusing the same note ID and retitling in
+the same action. The body became `-`, the original 14-defect registry was
+**destroyed**, the new content existed nowhere, and two downstream governance
+artifacts went on citing errata sections by number into a void. The actor
+reported "written" on the strength of the exit status and never read it back. It
+was found several phases later by a witness.
+
+**Rules:**
+
+1. **Never** use `note save --content -`. To replace a note's content, write a
+   **new** note with `note create --content -` and rename the old one to point
+   at the replacement.
+2. **Read back every note write and assert a minimum byte count** before
+   claiming it landed. Exit code 0 from this CLI does not mean content was
+   written:
+   ```bash
+   notebooklm note get <id> --notebook <ID> | wc -c   # expect >> 400
+   ```
+3. **Never retitle a note in the same action that replaces its body.** A failed
+   body write plus a successful retitle leaves an authoritative-looking title
+   over an empty document — worse than either failure alone, because the title
+   is what a later reader trusts.
+4. This generalises: `source add` can also return `unconfirmed` with
+   `commit_state: unknown`. Reconcile against `source list` / `note get` rather
+   than retrying blind, which can create duplicates.
+
 ---
 
 ## Source Processing Timelines
