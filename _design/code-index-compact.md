@@ -1,19 +1,19 @@
 # Code index
 
-Generated 2026-12-29. 49 files, 24432 lines, standard library only.
+Generated 2026-12-29. 49 files, 24465 lines, standard library only.
 
 | File | Lines | Imported by |
 |---|---|---|
 | `engine/corpus_diff.py` | 153 | 0 |
 | `engine/evidence.py` | 99 | 0 |
 | `engine/evidence_alarm.py` | 193 | 3 |
-| `engine/evidence_brief.py` | 717 | 3 |
+| `engine/evidence_brief.py` | 718 | 3 |
 | `engine/evidence_claims.py` | 949 | 4 |
 | `engine/evidence_corpus.py` | 389 | 21 |
 | `engine/evidence_corpus_cli.py` | 380 | 1 |
 | `engine/evidence_draft.py` | 516 | 5 |
 | `engine/evidence_escalation.py` | 841 | 5 |
-| `engine/evidence_flow.py` | 1666 | 10 |
+| `engine/evidence_flow.py` | 1665 | 10 |
 | `engine/evidence_flow_cli.py` | 883 | 2 |
 | `engine/evidence_flow_state.py` | 783 | 26 |
 | `engine/evidence_gate.py` | 155 | 6 |
@@ -30,7 +30,7 @@ Generated 2026-12-29. 49 files, 24432 lines, standard library only.
 | `engine/evidence_schema.py` | 359 | 19 |
 | `engine/evidence_stall.py` | 213 | 3 |
 | `engine/evidence_store.py` | 1355 | 26 |
-| `engine/evidence_territory.py` | 585 | 6 |
+| `engine/evidence_territory.py` | 595 | 6 |
 | `engine/evidence_text.py` | 771 | 12 |
 | `engine/evidence_transcript.py` | 735 | 7 |
 | `engine/evidence_use.py` | 166 | 7 |
@@ -52,4 +52,4 @@ Generated 2026-12-29. 49 files, 24432 lines, standard library only.
 | `hooks/research-verdict-recorder.py` | 159 | 0 |
 | `hooks/witness-gate.py` | 62 | 0 |
 | `hooks/witness-reinject.py` | 42 | 0 |
-| `tests/test_hooks.py` | 401 | 0 |
+| `tests/test_hooks.py` | 424 | 0 |

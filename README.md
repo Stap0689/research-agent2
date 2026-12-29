@@ -74,7 +74,7 @@ Start a Claude Code session and ask for the skill by name:
 - `witness-gate`, `completeness-gate` and `witness-reinject` were rewritten for this release around the rules in
   `engine/gate_policy.py`. The originals for this version were lost.
 - **A pass stays closed.** When a witness passes 6 of 10 topics, the next one judges only the other 4. A passed topic
-  goes back to a witness only if something it rests on changes, or you reopen the phase. A later witness can still
+  goes back to a witness only if something it rests on changes, the sources change, or you reopen the phase. A later witness can still
   propose a topic that's new.
 - The tests cover setup, asking, building a worker's brief, the blocks, ending a run, and the recorder saving witness
   verdicts. They use a fake NotebookLM and simulated witnesses.

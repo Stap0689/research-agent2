@@ -596,7 +596,7 @@ def _exit_territory(reg: Registry, corpus: Corpus, m: dict, run: WitnessRun, vid
     outcomes, logged, proposals = tt.judge_threads(reg, corpus, phase, w_t, lambda e: _fail_problem(corpus, e),
                                                     m.get("closed_threads") or {})
     t = fs.territory(reg.flow, phase)
-    tt.stamp_passes(reg, t, outcomes)
+    tt.stamp_passes(reg, t, outcomes, m.get("thread_basis") or {})
     for label, o in outcomes.items():
         if o.get("outcome") == "FAIL" and o.get("dispute"):
             es.raise_escalation(reg, EscalationKind.BOUNDARY_DISPUTE, phase=phase, thread=label, version=t["version"],

@@ -208,22 +208,31 @@ def map_exit(reg: Registry, corpus: Corpus, phase: str, w_territory: object, vid
 
 
 def _basis(reg: Registry, th: dict) -> Optional[str]:
-    """What a PASS on a thread rests on, as one hash: its substance, status, backing and the hash of every backing item.
-    None when it has no backing or a backing item is gone or retired. Any change to these is new work to judge."""
+    """What a PASS on a thread rests on, as one hash: its substance, status, backing, the hash of every backing item
+    and the corpus. None when it has no backing or a backing item is gone or retired. Any change to these is new work to judge."""
     ids = fs.thread_backing(th)
     items = {iid: reg.find_item(iid)[1] for iid in ids}
     if not ids or any(i is None or i.get("status") == STATUS_RETIRED for i in items.values()):
         return None
     return canonical_hash({"substance": th["substance"], "status": th["status"], "backing": th["backing"],
+                           "corpus": reg.corpus_pin.get("stable_content_sha"),
                            "items": {iid: i["hash"] for iid, i in items.items()}})
 
 
-def stamp_passes(reg: Registry, t: Optional[dict], outcomes: Dict[str, dict]) -> None:
-    """Record on each PASS the basis it was given on, so the next exit can tell an unchanged thread from new work."""
+def thread_bases(reg: Registry, phase: str) -> Dict[str, Optional[str]]:
+    """{label: basis} of the frozen threads, bound into an EXIT manifest: what its witness is shown."""
+    t = fs.territory(reg.flow, phase)
+    return {label: _basis(reg, th) for label, th in sorted((t["threads"] if t else {}).items())}
+
+
+def stamp_passes(reg: Registry, t: Optional[dict], outcomes: Dict[str, dict], shown: Dict[str, Optional[str]]) -> None:
+    """Record on each PASS the basis it was given on, so the next exit can tell an unchanged thread from new work. A
+    thread whose basis moved since the build (`shown`, the manifest's) gets none: the witness judged something else."""
     for label, o in outcomes.items():
         th = (t["threads"] if t else {}).get(label)
         if o.get("outcome") == "PASS" and th:
-            o["basis"] = _basis(reg, th)
+            now_basis = _basis(reg, th)
+            o["basis"] = now_basis if now_basis == shown.get(label) else None
 
 
 def closed_threads(reg: Registry, phase: str) -> Dict[str, str]:
@@ -272,6 +281,7 @@ def _judge_frozen(corpus: Corpus, frozen: Dict[str, dict], raw_threads: object, 
             if entry.get("verdict") != "PASS":
                 logged.append({"thread": label, "outcome": "CLOSED", "verdict": entry.get("verdict"),
                                "reason": entry.get("reason"), "note": entry.get("note"),
+                               "evidence": entry.get("evidence"),
                                "problem": f"passed by {closed[label]} and unchanged since; the pass stands"})
             continue
         outcomes[label] = _judge_one(frozen[label], entry, fail_problem)

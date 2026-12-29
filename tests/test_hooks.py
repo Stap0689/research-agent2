@@ -337,37 +337,54 @@ class ClosedPasses(Sandbox):
         self.assertEqual(second["result"], "PASS")
         self.assertEqual(self.registry()["flow"]["phases"]["3A"]["status"], "CLOSED")
 
+    def closed(self, change="pass"):
+        """The closed threads the next exit would carry, after running `change` on an in-memory copy of the registry."""
+        probe = self.home / "probe.py"
+        probe.write_text(
+            "import copy, json, sys\nsys.path.insert(0, sys.argv[1])\nimport evidence_store as st, evidence_territory as "
+            "tt, witness_state as ws\nreg = st.Registry.load(ws.registry_root(sys.argv[2]))\nv = reg.flow['verdicts']\n"
+            "last = max(v, key=lambda k: int(k[1:]))\n"
+            + change + "\nprint(json.dumps(sorted(tt.closed_threads(reg, '3A'))))\n")
+        out = self.run_file(probe, str(self.scripts), NB)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
     def test_changed_backing_is_judged_again(self):
         self.to_first_judging_exit()
         self.exit_with(fail=["backups"])
+        self.assertEqual(self.closed(), ["indexes", "readability", "size"])
         self.ev("claim", "grade", self.claims["size"], "SUPPORTED-PARAPHRASE", "--unlock")
-        self.write_probe()
-        out = self.run_file(self.home / "closed.py", str(self.scripts), NB)
-        self.assertEqual(json.loads(out.stdout), ["indexes", "readability"])
+        self.assertEqual(self.closed(), ["indexes", "readability"])
 
-    def write_probe(self):
-        (self.home / "closed.py").write_text(
-            "import json, sys\nsys.path.insert(0, sys.argv[1])\nimport evidence_store as st, evidence_territory as tt, "
-            "witness_state as ws\nprint(json.dumps(sorted(tt.closed_threads(st.Registry.load(ws.registry_root("
-            "sys.argv[2])), '3A'))))\n")
+    def test_changed_sources_are_judged_again(self):
+        self.to_first_judging_exit()
+        self.exit_with(fail=["backups"])
+        self.assertEqual(self.closed("reg.data['corpus']['stable_content_sha'] = 'changed'\n"
+                                     "assert reg.corpus_pin['stable_content_sha'] == 'changed'"), [])
+
+    def test_a_pass_on_backing_edited_under_the_witness_does_not_close(self):
+        self.to_first_judging_exit()
+
+        def edit_then_pass(m):
+            self.ev("claim", "grade", self.claims["size"], "SUPPORTED-PARAPHRASE", "--unlock")
+            return {"items": self.items(m), "territory": {"threads": self.threads(["backups"]), "proposed_additions": []}}
+        _, v = self.witness(edit_then_pass)
+        self.assertEqual(v["threads"]["size"]["outcome"], "PASS")
+        self.assertIsNone(v["threads"]["size"]["basis"])
+        self.assertIsNotNone(v["threads"]["indexes"]["basis"])
 
     def test_reopening_the_phase_judges_everything_again(self):
         self.to_first_judging_exit()
         self.exit_with(fail=[])
+        self.assertEqual(self.closed(), sorted(TOPICS))
         self.ev("phase", "reopen", "--phase", "3A", "--reason", "closed thin")
-        self.write_probe()
-        self.assertEqual(json.loads(self.run_file(self.home / "closed.py", str(self.scripts), NB).stdout), [])
+        self.assertEqual(self.closed(), [])
 
     def test_a_sibling_witness_fail_outweighs_a_later_pass(self):
         self.to_first_judging_exit()
         self.exit_with(fail=["backups"])
-        (self.home / "sibling.py").write_text(
-            "import copy, json, sys\nsys.path.insert(0, sys.argv[1])\nimport evidence_store as st, evidence_territory as "
-            "tt, witness_state as ws\nreg = st.Registry.load(ws.registry_root(sys.argv[2]))\nv = reg.flow['verdicts']\n"
-            "last = max(v, key=lambda k: int(k[1:]))\nv['V99'] = copy.deepcopy(v[last])\n"
-            "v[last]['threads']['size']['outcome'] = 'FAIL'\nprint(json.dumps(sorted(tt.closed_threads(reg, '3A'))))\n")
-        out = self.run_file(self.home / "sibling.py", str(self.scripts), NB)
-        self.assertEqual(json.loads(out.stdout), ["indexes", "readability"], out.stderr)
+        self.assertEqual(self.closed("v['V99'] = copy.deepcopy(v[last])\nv[last]['threads']['size']['outcome'] = 'FAIL'"),
+                         ["indexes", "readability"])
 
     def test_locked_item_reopens_only_on_a_contradiction(self):
         self.to_first_judging_exit()
@@ -384,11 +401,17 @@ class ClosedPasses(Sandbox):
         self.assertEqual(self.registry()["flow"].get("escalations") or {}, {})
 
     def test_contradiction_still_raises_a_dispute(self):
+        self.contradiction("MISATTRIBUTED")
+
+    def test_missed_corpus_hit_still_raises_a_dispute(self):
+        self.contradiction("NEEDLE-INADEQUATE")
+
+    def contradiction(self, reason):
         self.to_first_judging_exit()
         cid = self.claims["size"]
         h = self.registry()["claims"][cid]["hash"]
         _, v = self.witness(lambda m: {"items": [], "territory": {"threads": self.threads(), "proposed_additions": []},
-                                       "lock_disputes": [{"id": cid, "hash": h, "reason": "MISATTRIBUTED",
+                                       "lock_disputes": [{"id": cid, "hash": h, "reason": reason,
                                                           "evidence": EVIDENCE, "note": "wrong source"}]})
         self.assertIn("LOCK-DISPUTE", [o["outcome"] for o in v["logged"]])
         self.assertIn("LOCK_DISPUTE", json.dumps(self.registry()["flow"]["escalations"]))

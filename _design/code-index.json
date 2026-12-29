@@ -4,7 +4,7 @@
  "root": "research-agent2",
  "stats": {
   "files": 49,
-  "total_lines": 24432
+  "total_lines": 24465
  },
  "files": {
   "engine/corpus_diff.py": {
@@ -37,7 +37,7 @@
    ]
   },
   "engine/evidence_brief.py": {
-   "lines": 717,
+   "lines": 718,
    "imports": [
     "evidence_corpus",
     "evidence_flow",
@@ -111,7 +111,7 @@
    ]
   },
   "engine/evidence_flow.py": {
-   "lines": 1666,
+   "lines": 1665,
    "imports": [
     "evidence_corpus",
     "evidence_draft",
@@ -312,7 +312,7 @@
    ]
   },
   "engine/evidence_territory.py": {
-   "lines": 585,
+   "lines": 595,
    "imports": [
     "evidence_corpus",
     "evidence_flow",
@@ -490,7 +490,7 @@
    ]
   },
   "tests/test_hooks.py": {
-   "lines": 401,
+   "lines": 424,
    "imports": []
   }
  }

@@ -500,8 +500,9 @@ def _territory(reg: Registry, m: dict) -> List[str]:
                      + _backing_note(th) + f" substance {data(json.dumps(th['substance']), 400)}")
     if closed:
         lines.append("  CLOSED: an earlier exit witness PASSed these and nothing they rest on has changed. Do not judge "
-                     "them or return an entry for them; a FAIL on one is logged and the pass stands.")
-        lines += [f"    {data(label)} passed by {vid}" for label, vid in sorted(closed.items())]
+                     "them or return an entry for them; a FAIL on one is logged and the pass stands. If the corpus contradicts "
+                     "one, dispute the backing item it rests on through `lock_disputes`; that goes to the user.")
+        lines += [f"    {data(label)} passed by {vid}{_backing_note(t['threads'][label])}" for label, vid in sorted(closed.items())]
     return lines + [""]
 
 
